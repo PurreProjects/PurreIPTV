@@ -2,7 +2,7 @@ name: Build
 
 on:
   push:
-    branches: [main]
+    branches: ['claude/ui-check']
   pull_request:
   workflow_dispatch:
 
@@ -29,6 +29,23 @@ jobs:
         run: |
           Set-DisplayResolution -Width 1920 -Height 1080 -Force
           dotnet run --project tests/PurreIPTV.Smoke -c Release -- publish/PurreIPTV/PurreIPTV.exe screenshots
+
+      - name: Print small previews
+        if: always()
+        shell: powershell
+        run: |
+          Add-Type -AssemblyName System.Drawing
+          $codec = [Drawing.Imaging.ImageCodecInfo]::GetImageEncoders() | Where-Object MimeType -eq 'image/jpeg'
+          $options = New-Object Drawing.Imaging.EncoderParameters 1
+          $options.Param[0] = New-Object Drawing.Imaging.EncoderParameter ([Drawing.Imaging.Encoder]::Quality), 72L
+          Get-ChildItem screenshots/*.png | ForEach-Object {
+            $full = [Drawing.Image]::FromFile($_.FullName)
+            $small = New-Object Drawing.Bitmap $full, 1200, ([int](1200 * $full.Height / $full.Width))
+            $data = New-Object IO.MemoryStream
+            $small.Save($data, $codec, $options)
+            $text = [Convert]::ToBase64String($data.ToArray())
+            for ($i = 0; $i -lt $text.Length; $i += 4000) { "PREVIEW $($_.BaseName) " + $text.Substring($i, [Math]::Min(4000, $text.Length - $i)) }
+          }
 
       - uses: actions/upload-artifact@v6
         if: always()
