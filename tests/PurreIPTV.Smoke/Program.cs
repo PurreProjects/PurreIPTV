@@ -52,6 +52,7 @@ internal static class Program
 
             Step("It plays at normal speed");
             var normal = MeasureSpeed();
+            Console.WriteLine($"  measured {normal:0.00}x");
             Check(normal is > 0.85 and < 1.15, $"the speed is {normal:0.00}");
 
             Step("Speed, picture and stream info work");
@@ -63,11 +64,13 @@ internal static class Program
             Choose("More player settings", "Fill the window");
             Thread.Sleep(800);
             Choose("More player settings", "Stream info");
-            Thread.Sleep(5000);
+            Thread.Sleep(10500);
             WaitForVideo();
             var info = window.FindFirst(TreeScope.Descendants, new PropertyCondition(AutomationElement.AutomationIdProperty, "StreamInfo")).Current.Name;
             Console.WriteLine("  " + info.Replace("\n", "\n  "));
             Check(info.Contains("320 x 180"), "the stream info shows the picture size");
+            var real = double.Parse(info.Split("really ")[1].TrimEnd('x'), System.Globalization.CultureInfo.InvariantCulture);
+            Check(real is > 0.9 and < 1.1, $"the stream info measures {real} at normal speed");
             Shot("5b-player-tools");
             Click("Close stream info");
             Choose("More player settings", "Whole picture");
