@@ -133,7 +133,7 @@ public static partial class Xtream
             var url = login.Stream("movie", id, EndingOf(item));
             var key = LibraryBuilder.StableId("film", name, url);
             if (!seen.Add(key)) continue;
-            var parsed = TitleParser.Parse(name);
+            var parsed = TitleParser.Parse(Quality.Split(name).Name);
             var poster = Text(item, "stream_icon");
             films.Add(new Title(key, MediaKind.Film, parsed.Name, parsed.Year ?? Year(Text(item, "year")), group, poster,
                 new FilmStream(key, parsed.Name, url, poster), [])
@@ -149,7 +149,7 @@ public static partial class Xtream
             if (Text(item, "series_id") is not { Length: > 0 } id || Text(item, "name") is not { Length: > 0 } name) continue;
             var key = LibraryBuilder.Hash("xtream series\n" + id);
             if (!seen.Add(key)) continue;
-            var parsed = TitleParser.Parse(name);
+            var parsed = TitleParser.Parse(Quality.Split(name).Name);
             var year = parsed.Year ?? Year(Text(item, "releaseDate")) ?? Year(Text(item, "release_date"));
             series.Add(new Title(key, MediaKind.Series, parsed.Name, year, group, Text(item, "cover"), null, [])
             {

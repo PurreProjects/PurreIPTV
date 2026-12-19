@@ -138,8 +138,9 @@ public static partial class LibraryBuilder
                     var filmId = StableId("film", entry.Title, entry.Url);
                     if (!seen.Add(filmId)) break;
                     var film = TitleParser.Parse(entry.Title);
-                    films.Add(new Title(filmId, MediaKind.Film, film.Name, film.Year, group, entry.Logo,
-                        new FilmStream(filmId, film.Name, entry.Url, entry.Logo, entry.UserAgent, entry.Referrer), []) { Language = Languages.Of(group, entry.Title), Quality = Quality.Split(entry.Title).Label });
+                    var filmName = Quality.Split(film.Name).Name;
+                    films.Add(new Title(filmId, MediaKind.Film, filmName, film.Year, group, entry.Logo,
+                        new FilmStream(filmId, filmName, entry.Url, entry.Logo, entry.UserAgent, entry.Referrer), []) { Language = Languages.Of(group, entry.Title), Quality = Quality.Split(entry.Title).Label });
                     break;
 
                 case MediaKind.Series:

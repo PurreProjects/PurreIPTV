@@ -100,8 +100,8 @@ public sealed class LiveModel(MainModel main) : Observable
     private Channel? ShownChannel => Picked?.Row.Channel ?? Current;
     public string InfoTop => ShownChannel is not { } c ? "" : string.Join(", ", new[]
     {
-        c.Name,
-        Shown is { } p ? $"{p.Start.LocalDateTime:HH:mm} to {p.Stop.LocalDateTime:HH:mm}" : c.Group,
+        Shown is null ? c.Group : c.Name,
+        Shown is { } p ? $"{p.Start.LocalDateTime:HH:mm} to {p.Stop.LocalDateTime:HH:mm}" : "",
         c.Language,
     }.Where(x => x.Length > 0));
     public string InfoTitle => Shown?.Title ?? ShownChannel?.Name ?? "";
