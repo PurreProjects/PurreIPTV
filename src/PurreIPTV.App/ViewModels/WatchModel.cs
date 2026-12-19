@@ -16,7 +16,7 @@ public sealed record Card(Title Title, double Fraction = 0, string Left = "")
         Title.Year?.ToString(),
         Title.IsSeries ? Title.Episodes.Count == 1 ? "1 episode" : $"{Title.Episodes.Count} episodes" : null,
         Title.Group,
-    }.Where(x => x is not null));
+    }.Where(x => x is not null).Distinct());
 }
 
 public sealed record Hero(Card Card, string PlayLabel);

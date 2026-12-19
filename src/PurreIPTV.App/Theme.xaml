@@ -63,6 +63,7 @@
   </Style>
   <!-- A button that is only its content: posters and rows. -->
   <Style x:Key="Bare" TargetType="Button">
+    <Setter Property="Foreground" Value="White" />
     <Setter Property="Cursor" Value="Hand" />
     <Setter Property="FocusVisualStyle" Value="{StaticResource Focus}" />
     <Setter Property="Template">
