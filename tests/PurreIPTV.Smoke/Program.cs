@@ -311,6 +311,7 @@ internal static class Program
             Environment.SetEnvironmentVariable("PURREIPTV_UPDATES", "http://localhost:8123/latest");
             app = Start(Path.Combine(installed, "PurreIPTV.exe"), second);
             Find("Update now", 20);
+            Thread.Sleep(1200);
             Shot("17-update");
             Click("Update now");
             Check(app.WaitForExit(60000), "the old version closes");

@@ -127,7 +127,7 @@ public sealed class LiveModel(MainModel main) : Observable
 
     public bool IsGuide { get => isGuide; set { if (Set(ref isGuide, value)) { Picked = null; if (value) GoToNow(); } } }
     public DateTimeOffset GuideStart { get => guideStart; private set { if (Set(ref guideStart, value)) { Raise(nameof(GuideDay), nameof(GuideTimes)); foreach (var row in Channels) row.Refresh(); } } }
-    public string GuideDay => $"{GuideStart.LocalDateTime:ddd d MMM}";
+    public string GuideDay => $"{GuideStart.LocalDateTime:ddd d}";
     public IReadOnlyList<string> GuideTimes => Enumerable.Range(0, 6).Select(i => $"{GuideStart.AddMinutes(30 * i).LocalDateTime:HH:mm}").ToList();
     public GuideBlock? Picked { get => picked; set { if (Set(ref picked, value)) RefreshInfo(); } }
     public string GuideNotice => !main.Guide.IsEmpty ? "" : main.IsGuideLoading ? "Loading the TV guide" : "Your provider didn't send a TV guide. You can add a guide link of your own in Settings.";

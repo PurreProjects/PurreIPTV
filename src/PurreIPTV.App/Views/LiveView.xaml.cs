@@ -61,7 +61,7 @@ public partial class LiveView : UserControl
         Grid.SetRow(Facts, guide ? 0 : 1);
         Grid.SetRowSpan(Facts, guide ? 2 : 1);
         Grid.SetColumn(Facts, guide ? 1 : 0);
-        Facts.Margin = guide ? new Thickness(24, 0, 0, 0) : alone ? new Thickness(30, 14, 30, 14) : new Thickness(0, 14, 0, 0);
+        Facts.Margin = mini ? new Thickness(0) : guide ? new Thickness(24, 0, 0, 0) : alone ? new Thickness(30, 14, 30, 14) : new Thickness(0, 14, 0, 0);
         About.MaxHeight = guide ? 88 : 44;
         LaterPanel.Opacity = guide ? 0 : 1;
         LaterPanel.MaxHeight = guide ? 0 : double.PositiveInfinity;
