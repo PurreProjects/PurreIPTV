@@ -5,27 +5,8 @@ namespace PurreIPTV.App.ViewModels;
 
 public enum WatchTab { Home, Films, Series, MyList }
 
-/// <summary>One film or series as a card.</summary>
-public sealed record Card(Title Title, double Fraction = 0, string Left = "")
-{
-    public string Name => Title.Name;
-    public string Poster => Title.Poster;
-    public string Meta => string.Join(", ", new[]
-    {
-        Title.IsSeries ? "Series" : "Film",
-        Title.Year?.ToString(),
-        !Title.IsSeries || Title.Episodes.Count == 0 ? null : Title.Episodes.Count == 1 ? "1 episode" : $"{Title.Episodes.Count} episodes",
-        Title.Group,
-    }.Where(x => x is not null).Distinct());
-}
-
-public sealed record Hero(Card Card, string PlayLabel);
-public sealed record Shelf(string Name, IReadOnlyList<Card> Cards, bool IsWide = false);
-public sealed record Note(string Text);
-public sealed record EpisodeRow(Episode Episode, double Fraction)
-{
-    public string Label => Episode.Name.Length > 0 ? $"{Episode.Number}. {Episode.Name}" : $"Episode {Episode.Number}";
-}
+/// <summary>How the wall of posters is ordered. Groups shows a row for each group instead.</summary>
+public enum SortBy { Groups, Newest, Rating, Name, Year }
 
 /// <summary>The window that opens when you click a poster.</summary>
 public sealed class Detail : Observable
@@ -39,7 +20,7 @@ public sealed class Detail : Observable
     public Detail(Title title, UserState state, Func<Title, Task>? fetch)
     {
         this.state = state;
-        this.fetch = title.HasDetails ? null : fetch;
+        this.fetch = fetch;
         Card = new Card(title);
         season = WatchModel.NextEpisode(title, state)?.Season ?? 1;
         Ready = LoadAsync();
@@ -51,6 +32,14 @@ public sealed class Detail : Observable
     public IReadOnlyList<int> Seasons => Card.Title.Episodes.Select(e => e.Season).Distinct().ToList();
     public string Meta => Card.Meta;
     public string Plot => Card.Title.Plot;
+    public string People => string.Join("\n", new[]
+    {
+        Card.Title.Director.Length > 0 ? "Directed by " + Card.Title.Director : "",
+        Card.Title.Cast.Length > 0 ? "With " + Card.Title.Cast : "",
+    }.Where(x => x.Length > 0));
+    public bool HasTrailer => Card.Title.Trailer.Length > 0;
+    public IReadOnlyList<Version> Versions => Card.Title.Versions.Select(t => new Version(t, t.Id == Card.Title.Id)).ToList();
+    public bool HasVersions => Card.Title.Versions.Count > 1;
     public string Message { get => message; private set => Set(ref message, value); }
     public bool CanPlay => !Card.Title.IsSeries || Card.Title.Episodes.Count > 0;
     public bool CanRetry { get; private set; }
@@ -60,7 +49,8 @@ public sealed class Detail : Observable
     private async Task LoadAsync()
     {
         if (fetch is null || Card.Title.HasDetails) return;
-        var isSeries = Card.Title.IsSeries;
+        // Series from an M3U have their episodes already and only wait for extra facts.
+        var isSeries = Card.Title.IsSeries && Card.Title.Episodes.Count == 0;
         CanRetry = false;
         Message = isSeries ? "Loading episodes" : "";
         Raise(nameof(CanRetry));
@@ -76,7 +66,8 @@ public sealed class Detail : Observable
             CanRetry = isSeries;
         }
         season = WatchModel.NextEpisode(Card.Title, state)?.Season ?? 1;
-        Raise(nameof(Seasons), nameof(Season), nameof(Episodes), nameof(Meta), nameof(Plot), nameof(CanPlay), nameof(CanRetry), nameof(PlayLabel));
+        Card.Refresh();
+        Raise(nameof(Seasons), nameof(Season), nameof(Episodes), nameof(Meta), nameof(Plot), nameof(People), nameof(HasTrailer), nameof(Versions), nameof(CanPlay), nameof(CanRetry), nameof(PlayLabel));
     }
 
     public string PlayLabel => WatchModel.PlayLabel(Card.Title, state);
@@ -95,7 +86,7 @@ public sealed class Detail : Observable
 
 public sealed class WatchModel(MainModel main) : Observable
 {
-    private const int MaxSearchResults = 200;
+    private const int MaxSearchResults = 200, MaxLookups = 18;
 
     private WatchTab tab;
     private string query = "";
@@ -103,10 +94,16 @@ public sealed class WatchModel(MainModel main) : Observable
     private Detail? detail;
     private Dictionary<string, Title> byId = [];
     private Title? playing;
+    private SortBy sort;
+    private string only = "";
+    private int columns = 6;
+    private bool nextCancelled;
+    private Screen cameFrom = Screen.Watch;
+    private CancellationTokenSource? lookup;
 
     private UserState State => main.State;
 
-    public WatchTab Tab { get => tab; set { if (Set(ref tab, value)) { Raise(nameof(IsHome), nameof(IsFilms), nameof(IsSeries), nameof(IsMyList)); query = ""; Raise(nameof(Query)); Rebuild(); } } }
+    public WatchTab Tab { get => tab; set { if (Set(ref tab, value)) { Raise(nameof(IsHome), nameof(IsFilms), nameof(IsSeries), nameof(IsMyList)); query = ""; sort = SortBy.Groups; only = ""; Raise(nameof(Query)); Rebuild(); } } }
     public bool IsHome { get => Tab == WatchTab.Home; set { if (value) Tab = WatchTab.Home; } }
     public bool IsFilms { get => Tab == WatchTab.Films; set { if (value) Tab = WatchTab.Films; } }
     public bool IsSeries { get => Tab == WatchTab.Series; set { if (value) Tab = WatchTab.Series; } }
@@ -115,15 +112,26 @@ public sealed class WatchModel(MainModel main) : Observable
     public IReadOnlyList<object> Sections { get => sections; private set => Set(ref sections, value); }
     public Detail? Detail { get => detail; private set => Set(ref detail, value); }
 
+    public SortBy Sort { get => sort; set { if (Set(ref sort, value)) Rebuild(); } }
+    /// <summary>Only this group, such as "film:Drama", or this genre, such as "genre:Crime". Empty for everything.</summary>
+    public string Only { get => only; set { if (Set(ref only, value)) Rebuild(); } }
+    /// <summary>How many posters fit beside each other. The view keeps this up to date.</summary>
+    public int Columns { get => columns; set { if (Set(ref columns, Math.Max(1, value)) && Sections.Any(x => x is CardRow)) Rebuild(); } }
+
     /// <summary>What the film player shows as its title.</summary>
     public string PlayingTitle => main.Player.Current switch
     {
         Episode e => e.SeriesName,
+        Recording rec => rec.Programme.Title,
         { } item => item.Name,
         null => "",
     };
-    public string PlayingSubtitle => main.Player.Current is Episode e
-        ? $"Season {e.Season}, episode {e.Number}" + (e.Name.Length > 0 ? $": {e.Name}" : "") : "";
+    public string PlayingSubtitle => main.Player.Current switch
+    {
+        Episode e => $"Season {e.Season}, episode {e.Number}" + (e.Name.Length > 0 ? $": {e.Name}" : ""),
+        Recording rec => $"{rec.Channel.Name}, {rec.Programme.Start.LocalDateTime:ddd d MMM HH:mm}",
+        _ => "",
+    };
     public bool HasNext => Following() is not null;
     /// <summary>The episodes of the season that is playing.</summary>
     public IReadOnlyList<Episode> Season => playing is not null && main.Player.Current is Episode now
@@ -149,11 +157,14 @@ public sealed class WatchModel(MainModel main) : Observable
         var list = new List<object>();
         var (films, series) = (main.Shown.Films, main.Shown.Series);
 
+        lookup?.Cancel();
         if (Query.Trim() is { Length: > 0 } words)
         {
-            AddShelf(list, "Films", Find(films, words));
-            AddShelf(list, "Series", Find(series, words));
+            var (foundFilms, foundSeries) = (Find(films, words), Find(series, words));
+            AddWall(list, "Films", foundFilms);
+            AddWall(list, "Series", foundSeries);
             if (list.Count == 0) list.Add(new Note($"Nothing in your playlist matches \"{words}\"."));
+            LookUpLanguages(list.OfType<CardRow>().SelectMany(r => r.Cards));
         }
         else if (films.Count + series.Count == 0)
         {
@@ -163,7 +174,7 @@ public sealed class WatchModel(MainModel main) : Observable
         }
         else if (Tab == WatchTab.MyList)
         {
-            AddShelf(list, "My list", State.MyList.Select(id => byId.GetValueOrDefault(id)).OfType<Title>());
+            AddWall(list, "", State.MyList.Select(id => byId.GetValueOrDefault(id)).OfType<Title>().ToList());
             if (list.Count == 0) list.Add(new Note("Your list is empty. Open a title and choose Add to my list."));
         }
         else if (Tab == WatchTab.Home)
@@ -174,21 +185,62 @@ public sealed class WatchModel(MainModel main) : Observable
             list.Add(new Hero(new Card(featured), PlayLabel(featured, State)));
             if (going.Count > 0) list.Add(new Shelf("Continue watching", going, IsWide: true));
             AddShelf(list, "My list", State.MyList.Select(id => byId.GetValueOrDefault(id)).OfType<Title>());
+            AddShelf(list, "Recently added", films.Concat(series).Where(t => t.Added is not null && !t.IsCopy).OrderByDescending(t => t.Added).Take(40));
             // Film and series groups take turns, so neither ends up far down the page.
-            var filmGroups = films.GroupBy(f => f.Group).ToList();
-            var seriesGroups = series.GroupBy(f => f.Group).ToList();
+            var (filmGroups, seriesGroups) = (Groups(films, "film:"), Groups(series, "series:"));
             for (var i = 0; i < Math.Max(filmGroups.Count, seriesGroups.Count); i++)
             {
-                if (i < filmGroups.Count) AddShelf(list, filmGroups[i].Key, filmGroups[i]);
-                if (i < seriesGroups.Count) AddShelf(list, seriesGroups[i].Key, seriesGroups[i]);
+                if (i < filmGroups.Count) list.Add(filmGroups[i]);
+                if (i < seriesGroups.Count) list.Add(seriesGroups[i]);
             }
         }
         else
         {
-            foreach (var group in (Tab == WatchTab.Films ? films : series).GroupBy(t => t.Group)) AddShelf(list, group.Key, group);
-            if (list.Count == 0) list.Add(new Note(Tab == WatchTab.Films ? "There are no films in these languages." : "There are no series in these languages."));
+            var kind = Tab == WatchTab.Films ? "film:" : "series:";
+            var all = Tab == WatchTab.Films ? films : series;
+            if (all.Count == 0) list.Add(new Note(Tab == WatchTab.Films ? "There are no films in these languages." : "There are no series in these languages."));
+            else
+            {
+                list.Add(new BrowseBar(SortLabel(Sort), Only.Length == 0 ? "All groups" : Only[(Only.IndexOf(':') + 1)..]));
+                if (Sort == SortBy.Groups && Only.Length == 0) list.AddRange(Groups(all, kind));
+                else AddWall(list, "", Sorted(all.Where(IsWanted)).ToList());
+            }
         }
         Sections = list;
+    }
+
+    private bool IsWanted(Title title) => Only.Length == 0 ? !title.IsCopy
+        : Only.StartsWith("genre:") ? !title.IsCopy && Genres(title).Contains(Only["genre:".Length..]) : title.Group == Only[(Only.IndexOf(':') + 1)..];
+
+    private static IEnumerable<string> Genres(Title title) => title.Genre.Split([',', '/', '|'], StringSplitOptions.TrimEntries | StringSplitOptions.RemoveEmptyEntries);
+
+    private IEnumerable<Title> Sorted(IEnumerable<Title> titles) => Sort switch
+    {
+        SortBy.Newest => titles.OrderByDescending(t => t.Added ?? DateTimeOffset.MinValue).ThenByDescending(t => t.Year),
+        SortBy.Rating => titles.OrderByDescending(t => t.Rating ?? 0),
+        SortBy.Name => titles.OrderBy(t => t.Name, StringComparer.CurrentCultureIgnoreCase),
+        SortBy.Year => titles.OrderByDescending(t => t.Year ?? 0),
+        _ => titles,
+    };
+
+    public static string SortLabel(SortBy sort) => sort switch
+    {
+        SortBy.Newest => "Recently added", SortBy.Rating => "Best rated", SortBy.Name => "A to Z", SortBy.Year => "Newest year", _ => "By group",
+    };
+
+    /// <summary>What the group menu offers for the tab you are on.</summary>
+    public (IReadOnlyList<string> Groups, IReadOnlyList<string> Genres) Choices()
+    {
+        var all = Tab == WatchTab.Films ? main.Shown.Films : main.Shown.Series;
+        var kind = Tab == WatchTab.Films ? "film:" : "series:";
+        return (State.Arrange(kind, all.Select(t => t.Group).Distinct()).Select(g => kind + g).ToList(),
+            all.SelectMany(Genres).CountBy(g => g).Where(g => g.Value > 1).OrderBy(g => g.Key).Select(g => "genre:" + g.Key).ToList());
+    }
+
+    private List<Shelf> Groups(IReadOnlyList<Title> titles, string kind)
+    {
+        var groups = titles.GroupBy(t => t.Group).ToDictionary(g => g.Key);
+        return State.Arrange(kind, titles.Select(t => t.Group).Distinct()).Select(g => new Shelf(g, groups[g].Select(t => new Card(t)).ToList(), Key: kind + g)).ToList();
     }
 
     private static void AddShelf(List<object> list, string name, IEnumerable<Title> titles)
@@ -197,9 +249,39 @@ public sealed class WatchModel(MainModel main) : Observable
         if (cards.Count > 0) list.Add(new Shelf(name, cards));
     }
 
-    private static IEnumerable<Title> Find(IEnumerable<Title> titles, string words) =>
-        titles.Where(t => t.Name.Contains(words, StringComparison.CurrentCultureIgnoreCase))
-            .OrderByDescending(t => t.Name.StartsWith(words, StringComparison.CurrentCultureIgnoreCase)).Take(MaxSearchResults);
+    private void AddWall(List<object> list, string heading, IReadOnlyList<Title> titles)
+    {
+        if (titles.Count == 0) return;
+        if (heading.Length > 0) list.Add(new Heading(heading));
+        list.AddRange(titles.Select(t => new Card(t)).Chunk(Columns).Select(row => new CardRow(row)));
+    }
+
+    private static List<Title> Find(IEnumerable<Title> titles, string words) =>
+        titles.Where(t => !t.IsCopy && t.Name.Contains(words, StringComparison.CurrentCultureIgnoreCase))
+            .OrderByDescending(t => t.Name.Equals(words, StringComparison.CurrentCultureIgnoreCase))
+            .ThenByDescending(t => t.Name.StartsWith(words, StringComparison.CurrentCultureIgnoreCase)).Take(MaxSearchResults).ToList();
+
+    /// <summary>
+    /// When the playlist doesn't say which language something is in, the provider often knows the
+    /// language of the sound. Only the first results are asked about, a few at a time.
+    /// </summary>
+    private async void LookUpLanguages(IEnumerable<Card> cards)
+    {
+        if (main.Library.Login is not { } login) return;
+        var mine = lookup = new CancellationTokenSource();
+        var unknown = cards.Where(c => c.Language.Length == 0 && c.Title is { RemoteId: not null, HasDetails: false }).Take(MaxLookups).ToList();
+        try
+        {
+            await Task.Delay(400, mine.Token);
+            await Parallel.ForEachAsync(unknown, new ParallelOptions { MaxDegreeOfParallelism = 3, CancellationToken = mine.Token }, async (card, cancel) =>
+            {
+                try { await main.LoadDetailsAsync(card.Title, login, cancel); }
+                catch (PlaylistException) { return; }
+                _ = System.Windows.Application.Current.Dispatcher.BeginInvoke(card.Refresh);
+            });
+        }
+        catch (OperationCanceledException) { }
+    }
 
     private List<Card> ContinueWatching()
     {
@@ -228,8 +310,7 @@ public sealed class WatchModel(MainModel main) : Observable
 
     public void Open(Title title)
     {
-        var login = main.Library.Login;
-        Detail = new Detail(title, State, login is null || title.RemoteId is null ? null : t => main.LoadDetailsAsync(t, login));
+        Detail = new Detail(title, State, main.CanLoadDetails(title) ? t => main.LoadDetailsAsync(t, main.Library.Login, default) : null);
     }
 
     public void CloseDetail() => Detail = null;
@@ -256,11 +337,39 @@ public sealed class WatchModel(MainModel main) : Observable
         Playable? item = title.IsSeries ? episode ?? NextEpisode(title, State) : title.Film;
         if (item is null) return;
         playing = title;
+        nextCancelled = false;
+        cameFrom = Screen.Watch;
         Detail = null;
         main.Screen = Screen.Player;
         main.Player.Play(item, live: false, host, State.Progress.GetValueOrDefault(item.Id)?.Seconds ?? 0);
         Raise(nameof(PlayingTitle), nameof(PlayingSubtitle), nameof(HasNext), nameof(HasSeason));
     }
+
+    /// <summary>Plays something from the archive of a channel.</summary>
+    public void Play(Recording recording, VideoHost host)
+    {
+        KeepPosition();
+        playing = null;
+        cameFrom = Screen.Live;
+        main.Screen = Screen.Player;
+        main.Player.Play(recording, live: false, host);
+        Raise(nameof(PlayingTitle), nameof(PlayingSubtitle), nameof(HasNext), nameof(HasSeason));
+    }
+
+    /// <summary>The seconds until the next episode starts by itself, during the last part of this one. Otherwise null.</summary>
+    public int? Countdown
+    {
+        get
+        {
+            var (position, duration) = (main.Player.Position, main.Player.Duration);
+            if (nextCancelled || !State.PlayNextEpisode || duration <= 0 || !HasNext) return null;
+            var left = duration - position;
+            return left <= Math.Min(40, duration * 0.15) ? Math.Max(0, (int)left) : null;
+        }
+    }
+
+    /// <summary>Lets the credits run. The app goes back to the posters when they end.</summary>
+    public void CancelNext() => nextCancelled = true;
 
     public void PlayNext(VideoHost host)
     {
@@ -277,13 +386,13 @@ public sealed class WatchModel(MainModel main) : Observable
     public void Finished(VideoHost host)
     {
         if (main.Player.Current is { } item) MarkWatched(item);
-        if (Following() is { } next && playing is not null) Play(playing, host, next);
+        if (State.PlayNextEpisode && !nextCancelled && Following() is { } next && playing is not null) Play(playing, host, next);
         else Leave();
     }
 
     public void KeepPosition()
     {
-        if (main.Player.IsLive || main.Player.Current is not { } item) return;
+        if (main.Player.IsLive || main.Player.Current is not { } item || item is Recording) return;
         var (position, duration) = (main.Player.Position, main.Player.Duration);
         State.SaveProgress(item, position, duration, DateTimeOffset.UtcNow);
         if (duration > 0 && !State.Progress.ContainsKey(item.Id) && position / duration >= 0.95) MarkWatched(item);
@@ -303,7 +412,7 @@ public sealed class WatchModel(MainModel main) : Observable
         main.Player.Stop();
         main.Save();
         playing = null;
-        main.Screen = Screen.Watch;
-        Rebuild();
+        main.Screen = cameFrom;
+        if (cameFrom == Screen.Watch) Rebuild();
     }
 }

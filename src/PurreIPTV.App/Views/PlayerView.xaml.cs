@@ -28,7 +28,7 @@ public partial class PlayerView : UserControl
         // One click pauses, two clicks change to full screen, so a click waits to see if another follows.
         click.Interval = TimeSpan.FromMilliseconds(GetDoubleClickTime());
         click.Tick += (_, _) => { click.Stop(); Model.Player.TogglePause(); };
-        Host.Clicked += click.Start;
+        Host.Clicked += () => { if (!mini) click.Start(); };
         Host.DoubleClicked += () => { click.Stop(); ToggleFullScreen(); };
         Host.Wheel += step => { Model.Player.Volume += step * 5; Wake(); };
         facts.Tick += (_, _) => InfoText.Text = Model.Player.Describe();
@@ -44,18 +44,22 @@ public partial class PlayerView : UserControl
         set { fullScreen = value; Wake(); }
     }
 
+    /// <summary>In the small window only the picture is left.</summary>
+    public bool IsMini { get => mini; set { mini = value; Host.DragsWindow = value; Wake(); } }
+    private bool mini;
+
     public void Wake()
     {
         idle.Stop();
         Host.HidePointer = false;
-        Bar.Visibility = Visibility.Visible;
+        Bar.Visibility = mini ? Visibility.Collapsed : Visibility.Visible;
         if (fullScreen) idle.Start();
     }
 
     private void Rest()
     {
         idle.Stop();
-        if (!fullScreen || Bar.IsMouseOver || dragging || facts.IsEnabled || menuOpen || !Model.Player.IsPlaying) return;
+        if (!fullScreen || Bar.IsMouseOver || dragging || facts.IsEnabled || menuOpen || UpNext.IsVisible || !Model.Player.IsPlaying) return;
         Bar.Visibility = Visibility.Collapsed;
         Host.HidePointer = true;
     }
@@ -68,7 +72,24 @@ public partial class PlayerView : UserControl
             following = true;
             Seek.Value = Model.Player.Position;
             following = false;
+            ShowUpNext();
         }
+    }
+
+    private void ShowUpNext()
+    {
+        var left = Model.Watch.Countdown;
+        if (left is { } seconds) UpNextText.Text = seconds > 0 ? $"Next episode in {seconds} s" : "Next episode";
+        var show = left is not null ? Visibility.Visible : Visibility.Collapsed;
+        if (UpNext.Visibility == show) return;
+        UpNext.Visibility = show;
+        Wake();
+    }
+
+    private void OnCredits(object sender, RoutedEventArgs e)
+    {
+        Model.Watch.CancelNext();
+        ShowUpNext();
     }
 
     private void ShowPicture() => Host.Visibility = Model.Player.ShowPicture && !Model.Player.IsLive ? Visibility.Visible : Visibility.Hidden;
@@ -159,6 +180,8 @@ public partial class PlayerView : UserControl
             menu.Items.Add(Choice(text, player.Picture == size, () => player.Picture = size));
         AddTiming("Subtitles", () => player.SubtitleDelay, v => player.SubtitleDelay = v, 0.5);
         AddTiming("Sound", () => player.AudioDelay, v => player.AudioDelay = v, 0.1);
+        menu.Items.Add(Heading("Window"));
+        menu.Items.Add(Choice("Small window on top", false, () => ((MainWindow)Window.GetWindow(this)).IsMini = true));
         menu.Items.Add(Heading("Help"));
         menu.Items.Add(Choice("Stream info", facts.IsEnabled, ToggleInfo));
         menu.IsOpen = true;
@@ -206,12 +229,14 @@ public partial class PlayerView : UserControl
     private void ToggleFullScreen()
     {
         var window = (MainWindow)Window.GetWindow(this);
-        window.IsFullScreen = !window.IsFullScreen;
+        if (mini) window.IsMini = false;
+        else window.IsFullScreen = !window.IsFullScreen;
     }
 
     private void OnBack(object sender, RoutedEventArgs e)
     {
         ((MainWindow)Window.GetWindow(this)).IsFullScreen = false;
+        ((MainWindow)Window.GetWindow(this)).IsMini = false;
         Model.Watch.Leave();
     }
 

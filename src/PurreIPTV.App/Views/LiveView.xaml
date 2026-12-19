@@ -35,11 +35,12 @@
   <Grid x:Name="Root" Margin="40,4,40,28">
     <Grid.ColumnDefinitions>
       <ColumnDefinition x:Name="GroupColumn" Width="210" />
-      <ColumnDefinition x:Name="ChannelColumn" Width="350" />
+      <ColumnDefinition x:Name="ChannelColumn" Width="370" />
       <ColumnDefinition />
     </Grid.ColumnDefinitions>
+    <Grid.RowDefinitions><RowDefinition x:Name="TopRow" /><RowDefinition x:Name="GuideRow" Height="0" /></Grid.RowDefinitions>
 
-    <ListBox x:Name="Groups" Style="{StaticResource List}" Margin="0,0,14,0" ItemsSource="{Binding Live.Groups}" SelectedItem="{Binding Live.Group}" AutomationProperties.Name="Channel groups">
+    <ListBox x:Name="Groups" Grid.RowSpan="2" ContextMenuOpening="OnGroupMenu" Style="{StaticResource List}" Margin="0,0,14,0" ItemsSource="{Binding Live.Groups}" SelectedItem="{Binding Live.Group}" AutomationProperties.Name="Channel groups">
       <ListBox.ItemContainerStyle>
         <Style TargetType="ListBoxItem" BasedOn="{StaticResource Row}">
           <Setter Property="Background" Value="Transparent" />
@@ -56,8 +57,8 @@
       </ListBox.ItemTemplate>
     </ListBox>
 
-    <Grid Grid.Column="1" Margin="0,0,22,0">
-      <ListBox x:Name="Channels" Style="{StaticResource List}" ItemsSource="{Binding Live.Channels}" SelectionChanged="OnChannel" AutomationProperties.Name="Channels">
+    <Grid x:Name="ChannelPanel" Grid.Column="1" Margin="0,0,22,0">
+      <ListBox x:Name="Channels" Style="{StaticResource List}" ItemsSource="{Binding Live.Channels}" SelectionChanged="OnChannel" AutomationProperties.Name="Channel list">
         <ListBox.ItemContainerStyle>
           <Style TargetType="ListBoxItem" BasedOn="{StaticResource Row}">
             <Setter Property="Background" Value="{StaticResource TealRaised}" />
@@ -66,7 +67,7 @@
         </ListBox.ItemContainerStyle>
         <ListBox.ItemTemplate>
           <DataTemplate>
-            <DockPanel Height="72" Margin="8,0,14,0">
+            <DockPanel Height="82" Margin="8,0,14,0">
               <Grid Width="56" Height="56" Margin="0,0,14,0">
                 <Border CornerRadius="8" Background="{Binding Name, Converter={x:Static s:CardColour.Instance}}">
                   <TextBlock HorizontalAlignment="Center" VerticalAlignment="Center" FontSize="20" FontWeight="ExtraBold" Text="{Binding Number}"
@@ -78,8 +79,18 @@
                 <Border x:Name="Logo" Margin="5" s:RemoteImage.Stretch="Uniform" s:RemoteImage.Url="{Binding Logo}" />
               </Grid>
               <StackPanel VerticalAlignment="Center">
-                <TextBlock FontWeight="Bold" TextTrimming="CharacterEllipsis" Text="{Binding Name}" />
-                <TextBlock Margin="0,3,0,0" FontSize="14" TextTrimming="CharacterEllipsis" Text="{Binding Group}" />
+                <DockPanel>
+                  <TextBlock DockPanel.Dock="Right" Margin="8,0,0,0" FontSize="13" VerticalAlignment="Center" Text="{Binding Language}" />
+                  <TextBlock FontWeight="Bold" TextTrimming="CharacterEllipsis" Text="{Binding Name}" />
+                </DockPanel>
+                <DockPanel Margin="0,4,0,0">
+                  <TextBlock DockPanel.Dock="Right" Margin="8,0,0,0" FontSize="13" VerticalAlignment="Center" Text="{Binding Until}" />
+                  <TextBlock FontSize="15" TextTrimming="CharacterEllipsis" ToolTip="{Binding Line}" Text="{Binding Line}" />
+                </DockPanel>
+                <Grid Height="4" Margin="0,7,0,0" HorizontalAlignment="Left" Width="254" Visibility="{Binding HasNow, Converter={x:Static s:VisibleWhen.Instance}}">
+                  <Border CornerRadius="2" Background="#557F9DA2" />
+                  <Border CornerRadius="2" Background="#F08B55" HorizontalAlignment="Left" Width="{Binding Fraction, Converter={x:Static s:FractionWidth.Instance}, ConverterParameter=254}" />
+                </Grid>
               </StackPanel>
             </DockPanel>
           </DataTemplate>
@@ -89,26 +100,118 @@
                  Visibility="{Binding Live.EmptyText, Converter={x:Static s:VisibleWhen.Instance}}" />
     </Grid>
 
-    <Grid Grid.Column="2">
+    <!-- The picture and what is said about it. In the guide they stand side by side. -->
+    <Grid x:Name="Stage" Grid.Column="2">
+      <Grid.ColumnDefinitions><ColumnDefinition x:Name="PictureColumn" /><ColumnDefinition x:Name="FactsColumn" Width="0" /></Grid.ColumnDefinitions>
       <Grid.RowDefinitions><RowDefinition /><RowDefinition Height="Auto" /></Grid.RowDefinitions>
-      <Grid Background="{StaticResource TealDeep}">
+      <Grid x:Name="Picture" Background="{StaticResource TealDeep}">
         <c:VideoHost x:Name="Host" />
-        <StackPanel VerticalAlignment="Center" HorizontalAlignment="Center" Margin="30" Visibility="{Binding Player.ShowPicture, Converter={x:Static s:VisibleWhen.Instance}, ConverterParameter=not}">
+        <StackPanel VerticalAlignment="Center" HorizontalAlignment="Center" Margin="20" Visibility="{Binding Player.ShowPicture, Converter={x:Static s:VisibleWhen.Instance}, ConverterParameter=not}">
           <TextBlock HorizontalAlignment="Center" TextAlignment="Center" TextWrapping="Wrap" FontSize="20" FontWeight="SemiBold" Text="{Binding Player.Message}" />
           <Button Style="{StaticResource Primary}" HorizontalAlignment="Center" Margin="0,18,0,0" Content="Try again" Click="OnRetry"
                   Visibility="{Binding Player.HasFailed, Converter={x:Static s:VisibleWhen.Instance}}" />
         </StackPanel>
       </Grid>
-      <DockPanel x:Name="Bar" Grid.Row="1" Margin="0,16,0,0" LastChildFill="True" Visibility="{Binding Live.HasCurrent, Converter={x:Static s:VisibleWhen.Instance}}">
-        <Button DockPanel.Dock="Right" Style="{StaticResource Round}" Background="{StaticResource TealButton}" Margin="10,0,0,0" Content="&#xE740;" Click="OnFullScreen" AutomationProperties.Name="Full screen" ToolTip="Full screen (F)" />
-        <Slider DockPanel.Dock="Right" Width="110" VerticalAlignment="Center" Maximum="100" Value="{Binding Player.Volume}" AutomationProperties.Name="Volume" />
-        <Button DockPanel.Dock="Right" Style="{StaticResource Sound}" Background="{StaticResource TealButton}" Margin="10,0,6,0" Click="OnMute" />
-        <Button DockPanel.Dock="Right" Style="{StaticResource Flat}" Background="{StaticResource TealButton}" Content="{Binding Live.FavouriteLabel}" Click="OnFavourite" />
-        <StackPanel VerticalAlignment="Center" Margin="0,0,20,0">
-          <TextBlock Foreground="{StaticResource PeachText}" FontWeight="SemiBold" TextTrimming="CharacterEllipsis" Text="{Binding Live.Current.Group}" />
-          <TextBlock FontSize="32" FontWeight="ExtraBold" TextTrimming="CharacterEllipsis" Text="{Binding Live.Current.Name}" />
+      <StackPanel x:Name="Facts" Grid.Row="1" Margin="0,14,0,0" Visibility="{Binding Live.HasCurrent, Converter={x:Static s:VisibleWhen.Instance}}">
+        <DockPanel>
+          <StackPanel x:Name="Tools" DockPanel.Dock="Right" Orientation="Horizontal" VerticalAlignment="Top" Margin="16,0,0,0">
+            <Button x:Name="QualityButton" Style="{StaticResource Flat}" Background="{StaticResource TealButton}" Padding="14,0" Content="{Binding Live.QualityLabel}" Click="OnQuality" AutomationProperties.Name="Quality" ToolTip="Quality"
+                    Visibility="{Binding Live.QualityLabel, Converter={x:Static s:VisibleWhen.Instance}}" />
+            <Button x:Name="MoreButton" Style="{StaticResource Round}" Background="{StaticResource TealButton}" Margin="10,0,0,0" Content="&#xE712;" Click="OnMore" AutomationProperties.Name="More channel options" ToolTip="More" />
+            <Button Style="{StaticResource Sound}" Background="{StaticResource TealButton}" Margin="10,0,6,0" Click="OnMute" />
+            <Slider Width="90" VerticalAlignment="Center" Maximum="100" Value="{Binding Player.Volume}" AutomationProperties.Name="Volume" />
+            <Button Style="{StaticResource Round}" Background="{StaticResource TealButton}" Margin="10,0,0,0" Content="&#xE740;" Click="OnFullScreen" AutomationProperties.Name="Full screen" ToolTip="Full screen (F)" />
+          </StackPanel>
+          <StackPanel>
+            <TextBlock Foreground="{StaticResource PeachText}" FontWeight="SemiBold" TextTrimming="CharacterEllipsis" Text="{Binding Live.InfoTop}" />
+            <TextBlock Margin="0,2,0,0" FontSize="28" FontWeight="ExtraBold" TextTrimming="CharacterEllipsis" Text="{Binding Live.InfoTitle}" ToolTip="{Binding Live.InfoTitle}" />
+          </StackPanel>
+        </DockPanel>
+        <StackPanel x:Name="Extra">
+          <TextBlock x:Name="About" Margin="0,8,0,0" LineHeight="22" MaxHeight="44" TextWrapping="Wrap" TextTrimming="WordEllipsis" Text="{Binding Live.InfoText}" ToolTip="{Binding Live.InfoText}"
+                     Visibility="{Binding Live.InfoText, Converter={x:Static s:VisibleWhen.Instance}}" />
+          <WrapPanel Margin="0,12,0,0">
+            <Button Style="{StaticResource Primary}" Margin="0,0,10,0" Content="Watch this channel" Click="OnSwitch" Visibility="{Binding Live.CanSwitch, Converter={x:Static s:VisibleWhen.Instance}}" />
+            <Button Style="{StaticResource Primary}" Margin="0,0,10,0" Content="{Binding Live.StartOverLabel}" Click="OnStartOver" Visibility="{Binding Live.CanStartOver, Converter={x:Static s:VisibleWhen.Instance}}" />
+            <Button Style="{StaticResource Flat}" Margin="0,0,10,0" Background="{StaticResource TealButton}" Content="{Binding Live.FavouriteLabel}" Click="OnFavourite" />
+            <Button x:Name="EarlierButton" Style="{StaticResource Flat}" Background="{StaticResource TealButton}" Content="Earlier programmes" Click="OnEarlier" Visibility="{Binding Live.HasArchive, Converter={x:Static s:VisibleWhen.Instance}}" />
+          </WrapPanel>
+          <StackPanel x:Name="LaterPanel" Margin="0,14,0,0" Visibility="{Binding Live.NextHeading, Converter={x:Static s:VisibleWhen.Instance}}">
+            <TextBlock Margin="0,0,0,8" FontSize="17" FontWeight="Bold" Text="{Binding Live.NextHeading}" />
+            <ItemsControl ItemsSource="{Binding Live.Next}" Focusable="False">
+              <ItemsControl.ItemsPanel><ItemsPanelTemplate><UniformGrid Rows="1" /></ItemsPanelTemplate></ItemsControl.ItemsPanel>
+              <ItemsControl.ItemTemplate>
+                <DataTemplate>
+                  <Border CornerRadius="10" Background="{StaticResource TealRaised}" Padding="14,10" Margin="0,0,8,0">
+                    <StackPanel>
+                      <TextBlock FontWeight="SemiBold" Foreground="{StaticResource PeachText}" Text="{Binding Time}" />
+                      <TextBlock TextTrimming="CharacterEllipsis" Text="{Binding Title}" ToolTip="{Binding Title}" />
+                    </StackPanel>
+                  </Border>
+                </DataTemplate>
+              </ItemsControl.ItemTemplate>
+            </ItemsControl>
+          </StackPanel>
         </StackPanel>
-      </DockPanel>
+      </StackPanel>
     </Grid>
+
+    <DockPanel x:Name="GuidePanel" Grid.Row="1" Grid.Column="1" Grid.ColumnSpan="2" Margin="0,18,0,0" Visibility="Collapsed">
+      <DockPanel DockPanel.Dock="Top" Margin="0,0,0,8" LastChildFill="True">
+        <StackPanel Orientation="Horizontal" Width="200">
+          <Button Style="{StaticResource Round}" Background="{StaticResource TealButton}" Width="36" Height="36" c:Ui.Corner="18" FontSize="13" Content="&#xE76B;" Click="OnEarlierHours" AutomationProperties.Name="Earlier hours" />
+          <Button Style="{StaticResource Flat}" Background="{StaticResource TealButton}" Height="36" Padding="12,0" Margin="6,0" Content="Now" Click="OnNowHours" AutomationProperties.Name="Go to now" />
+          <Button Style="{StaticResource Round}" Background="{StaticResource TealButton}" Width="36" Height="36" c:Ui.Corner="18" FontSize="13" Content="&#xE76C;" Click="OnLaterHours" AutomationProperties.Name="Later hours" />
+          <TextBlock Margin="8,0,0,0" FontSize="13" VerticalAlignment="Center" Text="{Binding Live.GuideDay}" />
+        </StackPanel>
+        <ItemsControl ItemsSource="{Binding Live.GuideTimes}" Focusable="False" VerticalAlignment="Center" Margin="0,0,18,0">
+          <ItemsControl.ItemsPanel><ItemsPanelTemplate><UniformGrid Rows="1" /></ItemsPanelTemplate></ItemsControl.ItemsPanel>
+        </ItemsControl>
+      </DockPanel>
+      <Grid>
+        <ListBox x:Name="GuideList" Style="{StaticResource List}" ItemsSource="{Binding Live.Channels}" AutomationProperties.Name="TV guide" ScrollViewer.VerticalScrollBarVisibility="Visible">
+          <ListBox.ItemContainerStyle>
+            <Style TargetType="ListBoxItem">
+              <Setter Property="Focusable" Value="False" />
+              <Setter Property="AutomationProperties.Name" Value="{Binding Name}" />
+              <Setter Property="Template"><Setter.Value><ControlTemplate TargetType="ListBoxItem"><ContentPresenter /></ControlTemplate></Setter.Value></Setter>
+            </Style>
+          </ListBox.ItemContainerStyle>
+          <ListBox.ItemTemplate>
+            <DataTemplate>
+              <Grid Height="58" Margin="0,0,6,4">
+                <Grid.ColumnDefinitions><ColumnDefinition Width="200" /><ColumnDefinition /></Grid.ColumnDefinitions>
+                <Button Style="{StaticResource Bare}" Click="OnGuideChannel" AutomationProperties.Name="{Binding Name, StringFormat=Watch {0}}">
+                  <StackPanel VerticalAlignment="Center" Margin="2,0,12,0">
+                    <TextBlock FontWeight="Bold" TextTrimming="CharacterEllipsis" Text="{Binding Name}" />
+                    <TextBlock FontSize="13" Foreground="{StaticResource PeachText}" TextTrimming="CharacterEllipsis" Text="{Binding Language}" />
+                  </StackPanel>
+                </Button>
+                <Border Grid.Column="1" Background="{StaticResource TealDeep}" CornerRadius="6" />
+                <ItemsControl Grid.Column="1" ItemsSource="{Binding Blocks}" Focusable="False" ClipToBounds="True">
+                  <ItemsControl.ItemsPanel><ItemsPanelTemplate><c:TimePanel /></ItemsPanelTemplate></ItemsControl.ItemsPanel>
+                  <ItemsControl.ItemTemplate>
+                    <DataTemplate>
+                      <Button x:Name="Slot" Style="{StaticResource Bare}" Click="OnBlock" MouseDoubleClick="OnBlockTwice" AutomationProperties.Name="{Binding Spoken}" ToolTip="{Binding Spoken}">
+                        <Border x:Name="Body" CornerRadius="6" Margin="0,0,3,0" Padding="10,0" Background="{StaticResource TealRaised}">
+                          <StackPanel VerticalAlignment="Center">
+                            <TextBlock FontWeight="Medium" TextTrimming="CharacterEllipsis" Text="{Binding Title}" />
+                            <TextBlock FontSize="13" TextTrimming="CharacterEllipsis" Text="{Binding Time}" />
+                          </StackPanel>
+                        </Border>
+                      </Button>
+                      <DataTemplate.Triggers>
+                        <DataTrigger Binding="{Binding IsOn}" Value="True"><Setter TargetName="Body" Property="Background" Value="#3C7680" /></DataTrigger>
+                      </DataTemplate.Triggers>
+                    </DataTemplate>
+                  </ItemsControl.ItemTemplate>
+                </ItemsControl>
+              </Grid>
+            </DataTemplate>
+          </ListBox.ItemTemplate>
+        </ListBox>
+        <TextBlock Margin="200,14,0,0" FontSize="17" TextWrapping="Wrap" VerticalAlignment="Top" Text="{Binding Live.GuideNotice}" Visibility="{Binding Live.GuideNotice, Converter={x:Static s:VisibleWhen.Instance}}" />
+      </Grid>
+    </DockPanel>
   </Grid>
 </UserControl>

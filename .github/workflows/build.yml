@@ -41,3 +41,25 @@ jobs:
         with:
           name: PurreIPTV-windows
           path: publish/PurreIPTV
+
+  # Each new version number in Directory.Build.props becomes a release, which is where the app looks for updates.
+  release:
+    needs: windows
+    if: github.ref == 'refs/heads/main' && github.event_name == 'push'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/download-artifact@v6
+        with:
+          name: PurreIPTV-windows
+          path: app
+      - name: Make a release for a new version
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          version=$(sed -n 's:.*<Version>\(.*\)</Version>.*:\1:p' Directory.Build.props)
+          if gh release view "v$version" >/dev/null 2>&1; then echo "v$version is already released"; exit 0; fi
+          (cd app && zip -qr ../PurreIPTV-windows.zip .)
+          gh release create "v$version" PurreIPTV-windows.zip --title "PurreIPTV $version" --notes "Unzip it and start PurreIPTV.exe. From version 0.5 on, the app updates itself." --target "$GITHUB_SHA"

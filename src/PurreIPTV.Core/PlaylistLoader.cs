@@ -79,12 +79,31 @@ public sealed class PlaylistLoader(HttpClient http)
         catch (DownloadException e) { throw e.ForUser(); }
     }
 
+    /// <summary>Downloads the guide and reads the channels you have.</summary>
+    public async Task<Guide> LoadGuideAsync(string link, IReadOnlyCollection<Channel> channels, CancellationToken cancel = default)
+    {
+        try
+        {
+            var data = IsWebLink(link) ? await DownloadAsync(link, cancel) : await OpenFileAsync(link, cancel);
+            return await Task.Run(() => Guide.Read(new MemoryStream(data), channels, DateTimeOffset.Now, cancel), cancel);
+        }
+        catch (DownloadException e) { throw e.ForUser(); }
+    }
+
+    /// <summary>Asks about one channel only, for providers without a full guide.</summary>
+    public async Task<IReadOnlyList<Programme>> LoadProgrammesAsync(Channel channel, XtreamLogin login, CancellationToken cancel = default)
+    {
+        try { return Xtream.ReadProgrammes(await DownloadAsync(login.Api("get_simple_data_table", "&stream_id=" + Uri.EscapeDataString(channel.RemoteId!)), cancel)); }
+        catch (DownloadException) { return []; }
+    }
+
     /// <summary>Returns null when the server has no player interface.</summary>
     private async Task<byte[]?> FetchXtreamAsync(XtreamLogin login, CancellationToken cancel)
     {
-        if (!Xtream.CheckLogin(await DownloadAsync(login.Api(), cancel))) return null;
+        var account = await DownloadAsync(login.Api(), cancel);
+        if (!Xtream.CheckLogin(account)) return null;
 
-        var answers = new Dictionary<string, byte[]>();
+        var answers = new Dictionary<string, byte[]> { ["account"] = account };
         foreach (var (action, _) in Xtream.Lists)
         {
             // One list that fails should not cost you the others. Library.Missing tells which it was.
@@ -100,7 +119,7 @@ public sealed class PlaylistLoader(HttpClient http)
                 catch (DownloadException) { }
             }
         }
-        return answers.Count > 0 ? Xtream.Pack(login, answers) : null;
+        return answers.Count > 1 ? Xtream.Pack(login, answers) : null;
     }
 
     private static async Task<byte[]> OpenFileAsync(string path, CancellationToken cancel)

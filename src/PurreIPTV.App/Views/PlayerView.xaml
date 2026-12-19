@@ -14,6 +14,11 @@
       <Border Background="White" CornerRadius="6" Padding="8,4"><TextBlock x:Name="TimeTipText" Foreground="{StaticResource Plum}" FontSize="14" FontWeight="Bold" /></Border>
     </Popup>
     <StackPanel x:Name="Bar" Grid.Row="1" Background="{StaticResource Plum}">
+      <DockPanel x:Name="UpNext" Margin="30,14,30,0" Visibility="Collapsed">
+        <Button DockPanel.Dock="Right" Style="{StaticResource Flat}" Margin="10,0,0,0" Background="Transparent" Content="Watch the credits" Click="OnCredits" />
+        <Button DockPanel.Dock="Right" Style="{StaticResource Primary}" Content="Play next now" Click="OnNext" />
+        <TextBlock x:Name="UpNextText" FontSize="20" FontWeight="Bold" VerticalAlignment="Center" />
+      </DockPanel>
       <DockPanel x:Name="Info" Margin="30,14,30,0" Visibility="Collapsed">
         <Button DockPanel.Dock="Right" Style="{StaticResource Round}" VerticalAlignment="Top" Content="&#xE711;" FontSize="14" Click="OnInfoClose" AutomationProperties.Name="Close stream info" />
         <TextBlock x:Name="InfoText" FontSize="14" LineHeight="21" AutomationProperties.AutomationId="StreamInfo" />

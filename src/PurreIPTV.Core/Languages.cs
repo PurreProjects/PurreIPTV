@@ -13,7 +13,7 @@ public static partial class Languages
     public const string Unmarked = "";
 
     private static readonly Dictionary<string, string> Codes = Table(
-        (Swedish, "SE SWE SV"), (English, "EN ENG UK GB US USA CA AU IE NZ"), ("Norwegian", "NO NOR"), ("Danish", "DK DEN DAN DNK"),
+        (Swedish, "SE SWE SV SWESUB"), (English, "EN ENG UK GB US USA CA AU IE NZ"), ("Norwegian", "NO NOR"), ("Danish", "DK DEN DAN DNK"),
         ("Finnish", "FI FIN"), ("Icelandic", "IS ISL"), ("German", "DE GER DEU AT CH"), ("Dutch", "NL NLD BE"), ("French", "FR FRA"),
         ("Spanish", "ES ESP LAT LATAM MX"), ("Italian", "IT ITA"), ("Portuguese", "PT POR BR BRA"), ("Polish", "PL POL"), ("Turkish", "TR TUR"),
         ("Greek", "GR GRE EL"), ("Romanian", "RO ROM"), ("Hungarian", "HU HUN"), ("Czech and Slovak", "CZ CZE SK SVK"), ("Russian", "RU RUS"),
@@ -59,13 +59,22 @@ public static partial class Languages
     {
         if (InLabels(text, alone: true) is { } label) return label;
         var words = Letters().Matches(text).Select(m => m.Value).ToList();
+        // "SWE Sport" and "NETFLIX SE": the code is the first or the last word.
         if (words.Count > 0 && Codes.TryGetValue(words[0], out var first) && !AlsoWords.Contains(words[0])) return first;
+        if (words.Count > 1 && Codes.TryGetValue(words[^1], out var last) && !AlsoWords.Contains(words[^1])) return last;
         return words.Select(w => Words.GetValueOrDefault(w.ToUpperInvariant())).FirstOrDefault(w => w is not null);
     }
 
     private static string? InName(string text) =>
         // Full words don't count in names: "The English Patient" is not a label.
-        InLabels(text, alone: false) ?? (text.StartsWith("SE ", StringComparison.Ordinal) ? Swedish : null);
+        InLabels(text, alone: false) ?? (text.StartsWith("SE ", StringComparison.Ordinal) ? Swedish : null) ?? AtEnd(text);
+
+    /// <summary>"Suits SWE": a code of three letters or more after a name that isn't all capitals.</summary>
+    private static string? AtEnd(string text)
+    {
+        var space = text.TrimEnd().LastIndexOf(' ');
+        return space > 0 && text.TrimEnd()[(space + 1)..] is { Length: >= 3 } word && !AlsoWords.Contains(word) && text.Any(char.IsLower) ? Codes.GetValueOrDefault(word) : null;
+    }
 
     /// <param name="alone">Whether a code may be the whole text. A film can be called "IT".</param>
     private static string? InLabels(string text, bool alone)
@@ -77,8 +86,42 @@ public static partial class Languages
         }
         var parts = Separators().Split(text.Replace("EX-YU", "EXYU")).Select(p => p.Trim()).ToList();
         if (parts.Count < 2 && !alone) return null;
-        return parts.Select(p => Codes.GetValueOrDefault(p)).FirstOrDefault(p => p is not null);
+        return parts.Select(Label).FirstOrDefault(p => p is not null);
     }
+
+    /// <summary>"SWE", or "SWE SUB" and the like.</summary>
+    private static string? Label(string part) => Codes.GetValueOrDefault(part) ?? (Extra().Match(part) is { Success: true } m ? Codes.GetValueOrDefault(m.Groups[1].Value) : null);
+
+    [GeneratedRegex(@"^([A-Z]{2,4})\s?(?:SUBS?|DUB|DUBBED|AUDIO|TAL|TEXT)$")]
+    private static partial Regex Extra();
+
+    /// <summary>"SE: SVT1" becomes "SVT1".</summary>
+    internal static string WithoutLabel(string name)
+    {
+        var rest = string.Join(" ", Separators().Split(name).Select(p => p.Trim()).Where(p => p.Length > 0 && Label(p) is null));
+        if (rest.StartsWith("SE ", StringComparison.Ordinal)) rest = rest[3..];
+        return rest.Length > 0 ? rest : name;
+    }
+
+    private static readonly Dictionary<string, string> SoundCodes = new()
+    {
+        ["FRE"] = "French", ["DUT"] = "Dutch", ["RON"] = "Romanian", ["RUM"] = "Romanian", ["ELL"] = "Greek", ["CES"] = "Czech and Slovak", ["SLK"] = "Czech and Slovak",
+        ["SPA"] = "Spanish", ["HIN"] = "Indian", ["TAM"] = "Indian", ["TEL"] = "Indian", ["HEB"] = "Hebrew", ["ZHO"] = "Chinese", ["CHI"] = "Chinese", ["ICE"] = "Icelandic", ["SLV"] = "Ex-Yugoslavian",
+    };
+
+    /// <summary>The language of a sound track marked "swe" or "en". Empty when it isn't known.</summary>
+    public static string OfSound(string code)
+    {
+        code = code.Trim().ToUpperInvariant();
+        return code.Length is 2 or 3 ? Codes.GetValueOrDefault(code) ?? SoundCodes.GetValueOrDefault(code) ?? "" : "";
+    }
+
+    /// <summary>Every way a stream may write this language, for the player.</summary>
+    public static string TrackCodes(string language) => string.Join(",",
+        Codes.Concat(SoundCodes).Where(c => c.Value == language && c.Key.Length is 2 or 3).Select(c => c.Key.ToLowerInvariant()).Distinct().Append(language));
+
+    /// <summary>The languages you can choose for sound and subtitles.</summary>
+    public static IReadOnlyList<string> All { get; } = Codes.Values.Distinct().OrderBy(Rank).ThenBy(l => l).ToList();
 
     /// <summary>Swedish first, then English, then the rest. Otherwise the provider's order is kept.</summary>
     public static int Rank(string language) => language switch { Swedish => 0, English => 1, _ => 2 };

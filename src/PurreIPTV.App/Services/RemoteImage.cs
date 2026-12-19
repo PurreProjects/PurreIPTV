@@ -23,9 +23,12 @@ public static class RemoteImage
     private static readonly SemaphoreSlim Slots = new(6);
     private static readonly ConcurrentDictionary<string, BitmapSource?> Memory = new();
     private static readonly ConcurrentQueue<string> Order = new();
+    private static readonly Dictionary<string, Task<BitmapSource?>> Loading = [];
 
     public static HttpClient? Http { get; set; }
     public static string? Folder { get; set; }
+    /// <summary>Turns "tmdb:..." into the link of a poster. Null when no film database is set up.</summary>
+    public static Func<string, Task<string?>>? Find { get; set; }
 
     public static readonly DependencyProperty UrlProperty = DependencyProperty.RegisterAttached(
         "Url", typeof(string), typeof(RemoteImage), new PropertyMetadata(null, OnUrlChanged));
@@ -42,7 +45,7 @@ public static class RemoteImage
     {
         var border = (Border)o;
         border.Background = null;
-        if (e.NewValue is not string url || !Uri.TryCreate(url, UriKind.Absolute, out var uri) || uri.Scheme is not ("http" or "https")) return;
+        if (e.NewValue is not string { Length: > 0 } url) return;
 
         if (!Memory.TryGetValue(url, out var picture))
         {
@@ -50,13 +53,28 @@ public static class RemoteImage
             try
             {
                 if (GetUrl(border) != url) return;
-                picture = await Task.Run(() => LoadAsync(url));
+                // The same picture is often wanted in two places at once. The second one waits for the first.
+                // This runs on the window's own thread, so nothing can come in between.
+                if (!Memory.TryGetValue(url, out picture))
+                {
+                    if (!Loading.TryGetValue(url, out var task)) Loading[url] = task = Task.Run(() => LoadFirstAsync(url));
+                    picture = await task;
+                    Loading.Remove(url);
+                }
             }
             finally { Slots.Release(); }
             Remember(url, picture);
         }
         if (picture is not null && GetUrl(border) == url)
             border.Background = new ImageBrush(picture) { Stretch = GetStretch(border) };
+    }
+
+    /// <summary>Several links, one on each line: the first that works is used.</summary>
+    private static async Task<BitmapSource?> LoadFirstAsync(string links)
+    {
+        foreach (var link in links.Split('\n'))
+            if (await LoadAsync(link) is { } picture) return picture;
+        return null;
     }
 
     private static void Remember(string url, BitmapSource? picture)
@@ -78,6 +96,12 @@ public static class RemoteImage
                 return Decode(await File.ReadAllBytesAsync(file));
             }
 
+            if (url.StartsWith("tmdb:", StringComparison.Ordinal))
+            {
+                if (Find is null || await Find(url) is not { } found) return null;
+                url = found;
+            }
+            if (!Uri.TryCreate(url, UriKind.Absolute, out var uri) || uri.Scheme is not ("http" or "https")) return null;
             using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(20));
             using var response = await Http!.GetAsync(url, HttpCompletionOption.ResponseHeadersRead, timeout.Token);
             if (!response.IsSuccessStatusCode || response.Content.Headers.ContentLength > MaxBytes) return null;
@@ -87,7 +111,10 @@ public static class RemoteImage
             if (file is not null)
             {
                 Directory.CreateDirectory(Folder!);
-                await File.WriteAllBytesAsync(file, data);
+                // Under another name first, so a half-written picture is never read.
+                var half = file + "." + Guid.NewGuid().ToString("N");
+                await File.WriteAllBytesAsync(half, data);
+                File.Move(half, file, overwrite: true);
             }
             return picture;
         }

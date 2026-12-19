@@ -101,7 +101,7 @@ internal static class Program
             Step("Live TV plays, and changing channel works");
             Select("Live TV");
             WaitForVideo();
-            Check(Find("Channels").FindFirst(TreeScope.Children, Condition.TrueCondition).Current.Name == "SE: Kanal Norr", "the Swedish channel comes first");
+            Check(Find("Channel list").FindFirst(TreeScope.Children, Condition.TrueCondition).Current.Name == "SE: Kanal Norr", "the Swedish channel comes first");
 
             Step("Choosing a group clears an old search");
             ((ValuePattern)Find("Search channels").GetCurrentPattern(ValuePattern.Pattern)).SetValue("no such channel");
@@ -164,15 +164,52 @@ internal static class Program
             app = Start(args[0], second);
             ((ValuePattern)Find("Playlist link or file").GetCurrentPattern(ValuePattern.Pattern)).SetValue(TestServer.BlockedLink);
             Click("Add playlist");
-            Click("Salt Road", 20);
+            Find("Home", 20);
+            Thread.Sleep(2000);
+            Shot("10-panel-home");
+
+            Step("A search shows the language of every copy, and looks it up when it isn't marked");
+            ((ValuePattern)Find("Search titles").GetCurrentPattern(ValuePattern.Pattern)).SetValue("salt road");
             Thread.Sleep(1500);
-            Shot("10-panel-film");
+            var copies = new AndCondition(new PropertyCondition(AutomationElement.NameProperty, "Salt Road"), new PropertyCondition(AutomationElement.ControlTypeProperty, ControlType.Button));
+            string[] languages = [];
+            for (var i = 0; i < 50 && languages.Length != 3 || languages.Contains("Language not marked"); i++, Thread.Sleep(200))
+            {
+                languages = window.FindAll(TreeScope.Descendants, copies).Cast<AutomationElement>().Select(x => x.Current.HelpText).ToArray();
+                if (i > 60) break;
+            }
+            Check(string.Join(", ", languages.Order()) == "English, Swedish, Swedish", "the languages are " + string.Join(", ", languages));
+            Thread.Sleep(800);
+            Shot("10b-search-languages");
+            Click("Salt Road");
+            Find("English, EN | Adventure");
+            Find("Trailer");
+            Thread.Sleep(800);
+            Shot("10c-film-versions");
+            Click("English, EN | Adventure");
+            Thread.Sleep(300);
             Click("Close details");
+
+            Step("Films can be sorted");
+            ((ValuePattern)Find("Search titles").GetCurrentPattern(ValuePattern.Pattern)).SetValue("");
+            Select("Films");
+            Choose("Sort", "Best rated");
+            Thread.Sleep(1200);
+            Shot("10d-best-rated");
+            Select("Home");
             Click("Lantern Street");
             Find("1. The First Light");
             Thread.Sleep(800);
             Shot("11-panel-series");
-            Click("2. Number Nine");
+            Click("1. The First Light");
+            WaitForVideo();
+
+            Step("The next episode is offered near the end");
+            ((RangeValuePattern)Find("Position").GetCurrentPattern(RangeValuePattern.Pattern)).SetValue(52);
+            Find("Play next now", 15);
+            Shot("11b-next-episode");
+            Click("Play next now");
+            Thread.Sleep(1500);
             WaitForVideo();
             ((RangeValuePattern)Find("Position").GetCurrentPattern(RangeValuePattern.Pattern)).SetValue(30);
             Thread.Sleep(3000);
@@ -193,6 +230,98 @@ internal static class Program
             Click("Back");
             Select("Live TV");
             WaitForVideo();
+
+            Step("One channel in two qualities, with what is on now");
+            Find("SE: Panel News");
+            Choose("Quality", "HD");
+            Thread.Sleep(1500);
+            WaitForVideo();
+            Shot("12-live-guide-info");
+
+            Step("The guide, and starting a programme over");
+            Select("Guide");
+            Thread.Sleep(1500);
+            Shot("12b-guide");
+            Click("Start over");
+            WaitForVideo();
+            Check(server.Recordings > 0, "the recording came from the archive");
+            Thread.Sleep(500);
+            Shot("12c-start-over");
+            Click("Back");
+            WaitForVideo();
+            Select("Channels");
+
+            Step("The small window");
+            Choose("More channel options", "Small window on top");
+            Thread.Sleep(1200);
+            Check(window.Current.BoundingRectangle.Width < 700, "the window is small");
+            WaitForVideo();
+            Shot("13-small-window");
+            Click("Back to the app");
+            Thread.Sleep(800);
+            Check(window.Current.BoundingRectangle.Width > 900, "the window is back to its size");
+
+            Step("Two channels at once");
+            Choose("More channel options", "Several channels at once");
+            WaitForVideo();
+            Click("Add a channel");
+            ((SelectionItemPattern)FindAnywhere("Panel Sport", ControlType.ListItem).GetCurrentPattern(SelectionItemPattern.Pattern)).Select();
+            Thread.Sleep(3500);
+            Shot("14-two-channels");
+            Click("Sound for Panel Sport");
+            Thread.Sleep(2500);
+            WaitForVideo();
+            Click("Back to Live TV");
+            WaitForVideo();
+
+            Step("Groups and settings");
+            Choose("Main menu", "Edit groups");
+            var save = FindAnywhere("Save groups", ControlType.Button);
+            ShotScreen("15-groups");
+            Click(save);
+            Thread.Sleep(500);
+            Choose("Main menu", "Settings");
+            FindAnywhere("Check for updates", ControlType.Button);
+            ShotScreen("16-settings");
+            Keys("{ESC}");
+            Thread.Sleep(500);
+            app.Kill();
+            app.WaitForExit();
+
+            Step("An update installs itself");
+            var installed = Directory.CreateTempSubdirectory("installed").FullName;
+            var published = Path.GetDirectoryName(Path.GetFullPath(args[0]))!;
+            foreach (var file in Directory.GetFiles(published, "*", SearchOption.AllDirectories))
+            {
+                var place = Path.Combine(installed, Path.GetRelativePath(published, file));
+                Directory.CreateDirectory(Path.GetDirectoryName(place)!);
+                File.Copy(file, place);
+            }
+            using (var pack = new MemoryStream())
+            {
+                using (var zip = new System.IO.Compression.ZipArchive(pack, System.IO.Compression.ZipArchiveMode.Create, leaveOpen: true))
+                {
+                    foreach (var file in Directory.GetFiles(published, "*", SearchOption.AllDirectories))
+                        System.IO.Compression.ZipFileExtensions.CreateEntryFromFile(zip, file, Path.GetRelativePath(published, file).Replace('\\', '/'), System.IO.Compression.CompressionLevel.NoCompression);
+                    using var note = new StreamWriter(zip.CreateEntry("updated.txt").Open());
+                    note.Write("new");
+                }
+                server.UpdateZip = pack.ToArray();
+            }
+            Environment.SetEnvironmentVariable("PURREIPTV_UPDATES", "http://localhost:8123/latest");
+            app = Start(Path.Combine(installed, "PurreIPTV.exe"), second);
+            Find("Update now", 20);
+            Thread.Sleep(1200);
+            Shot("17-update");
+            Click("Update now");
+            Check(app.WaitForExit(60000), "the old version closes");
+            for (var i = 0; i < 120 && !File.Exists(Path.Combine(installed, "updated.txt")); i++) Thread.Sleep(500);
+            Check(File.Exists(Path.Combine(installed, "updated.txt")), "the new files are in place");
+            Process? again = null;
+            for (var i = 0; i < 60 && again is null; i++, Thread.Sleep(500))
+                again = Process.GetProcessesByName("PurreIPTV").FirstOrDefault(p => { try { return p.MainModule!.FileName.StartsWith(installed, StringComparison.OrdinalIgnoreCase); } catch (Exception) { return false; } });
+            Check(again is not null, "the new version starts by itself");
+            again!.Kill();
             Console.WriteLine("Everything passed.");
             return 0;
         }
@@ -268,6 +397,23 @@ internal static class Program
             foreach (AutomationElement top in AutomationElement.RootElement.FindAll(TreeScope.Children, mine))
                 if (top.FindFirst(TreeScope.Descendants, item) is { } found) return found;
         throw new Exception($"The menu has no \"{name}\".");
+    }
+
+    private static AutomationElement FindAnywhere(string name, ControlType type)
+    {
+        var mine = new PropertyCondition(AutomationElement.ProcessIdProperty, window.Current.ProcessId);
+        var item = new AndCondition(new PropertyCondition(AutomationElement.NameProperty, name), new PropertyCondition(AutomationElement.ControlTypeProperty, type));
+        for (var i = 0; i < 50; i++, Thread.Sleep(200))
+            foreach (AutomationElement top in AutomationElement.RootElement.FindAll(TreeScope.Children, mine))
+                if (top.FindFirst(TreeScope.Descendants, item) is { } found) return found;
+        throw new Exception($"\"{name}\" did not appear in any window.");
+    }
+
+    /// <summary>Takes in the small windows on top as well.</summary>
+    private static void ShotScreen(string name)
+    {
+        Thread.Sleep(700);
+        Shot(name);
     }
 
     private static double MeasureSpeed()

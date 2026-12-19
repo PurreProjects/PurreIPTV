@@ -9,6 +9,7 @@ public partial class App : Application
     protected override void OnStartup(StartupEventArgs e)
     {
         base.OnStartup(e);
+        if (Services.Updater.FinishIfAsked(e.Args)) { Shutdown(); return; }
         // PURREIPTV_DATA moves the data folder, for a portable copy or for testing.
         var folder = Environment.GetEnvironmentVariable("PURREIPTV_DATA") is { Length: > 0 } custom ? custom
             : Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "PurreIPTV");

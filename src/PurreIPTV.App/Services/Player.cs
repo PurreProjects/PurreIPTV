@@ -110,6 +110,21 @@ public sealed class Player : Observable
     /// <summary>In seconds. Above zero plays the sound later.</summary>
     public double AudioDelay { get => audioDelay; set { if (Set(ref audioDelay, Math.Round(value, 2))) ApplyPicture(); } }
 
+    /// <summary>The languages to choose by itself, such as "Swedish". Empty lets the film decide.</summary>
+    public string SubtitleLanguage { get; set; } = "";
+    public string SoundLanguage { get; set; } = "";
+
+    /// <summary>
+    /// Plays the picture only. Used when several channels are on at once: Windows has one volume
+    /// for the whole app, so muting one of them would silence all.
+    /// </summary>
+    public bool PictureOnly
+    {
+        get => pictureOnly;
+        set { if (Set(ref pictureOnly, value) && Current is not null) Open("Opening"); }
+    }
+    private bool pictureOnly;
+
     public bool IsMuted { get => muted; set { if (Set(ref muted, value)) ApplyVolume(); } }
 
     public void Play(Playable item, bool live, VideoHost host, double fromSeconds = 0)
@@ -230,7 +245,7 @@ public sealed class Player : Observable
             return;
         }
         var window = host.Handle;
-        var live = IsLive;
+        var (live, silent, subtitles, sound) = (IsLive, PictureOnly, SubtitleLanguage, SoundLanguage);
         measured = default;
         RealSpeed = 0;
         commands.Add(() =>
@@ -239,10 +254,13 @@ public sealed class Player : Observable
             mp.Stop();
             mp.Hwnd = window;
             // Set before the sound starts as well, so a muted channel doesn't blurt out first.
-            mp.Volume = Level;
+            if (!silent) mp.Volume = Level;
             using var media = new Media(vlc, item.Url, FromType.FromLocation);
             // Films may wait a little longer at the start, so a slow server doesn't make them stutter.
             media.AddOption(live ? ":network-caching=1500" : ":network-caching=4000");
+            if (silent) media.AddOption(":no-audio");
+            if (subtitles.Length > 0 && !live) media.AddOption(":sub-language=" + Languages.TrackCodes(subtitles));
+            if (sound.Length > 0) media.AddOption(":audio-language=" + Languages.TrackCodes(sound));
             if (start > 0) media.AddOption(FormattableString.Invariant($":start-time={start:0.0}"));
             if (item.UserAgent is { } agent) media.AddOption(":http-user-agent=" + agent);
             if (item.Referrer is { } referrer) media.AddOption(":http-referrer=" + referrer);
@@ -256,7 +274,7 @@ public sealed class Player : Observable
         {
             LibVLCSharp.Shared.Core.Initialize();
             vlc = new LibVLC("--no-video-title-show", "--quiet");
-            vlc.SetUserAgent("PurreIPTV", "PurreIPTV/0.2");
+            vlc.SetUserAgent("PurreIPTV", "PurreIPTV/0.5");
             mp = new MediaPlayer(vlc) { EnableMouseInput = false, EnableKeyInput = false, EnableHardwareDecoding = true };
             mp.Playing += (_, _) => OnUi(() =>
             {
@@ -343,7 +361,7 @@ public sealed class Player : Observable
 
     private void ApplyVolume()
     {
-        if (!commands.IsAddingCompleted) commands.Add(() => { if (mp is not null) mp.Volume = Level; });
+        if (!commands.IsAddingCompleted && !PictureOnly) commands.Add(() => { if (mp is not null) mp.Volume = Level; });
     }
 
     private int Level => muted ? 0 : volume;
