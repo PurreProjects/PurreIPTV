@@ -17,6 +17,10 @@ internal sealed class TestServer : IDisposable
 
     /// <summary>How often the app has asked for the whole playlist.</summary>
     public int Downloads;
+    /// <summary>How often something was asked for from the archive.</summary>
+    public int Recordings;
+    /// <summary>A pretend new version.</summary>
+    public byte[]? UpdateZip;
 
     private readonly HttpListener listener = new() { Prefixes = { "http://localhost:8123/" } };
     private readonly byte[] video = MakeVideo(seconds: 60);
@@ -46,11 +50,20 @@ internal sealed class TestServer : IDisposable
             if (path == "/get.php" && isPanel) { response.StatusCode = 884; response.Close(); return; }
             if (path == "/player_api.php")
             {
-                if (isPanel) Send(response, Encoding.UTF8.GetBytes(PanelAnswer(request.QueryString["action"])));
+                if (isPanel) Send(response, Encoding.UTF8.GetBytes(PanelAnswer(request.QueryString["action"], request.QueryString["vod_id"] ?? "")));
                 else { response.StatusCode = 404; response.Close(); }
                 return;
             }
             if (path == "/get.php") { Interlocked.Increment(ref Downloads); Send(response, Encoding.UTF8.GetBytes(Playlist())); return; }
+            if (path == "/xmltv.php" && isPanel) { Send(response, Encoding.UTF8.GetBytes(GuideXml())); return; }
+            if (path == "/latest" && UpdateZip is not null)
+            {
+                var sum = Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(UpdateZip)).ToLowerInvariant();
+                Send(response, Encoding.UTF8.GetBytes($$"""{"tag_name":"v99.0.0","assets":[{"name":"PurreIPTV-windows.zip","digest":"sha256:{{sum}}","browser_download_url":"http://localhost:8123/update.zip"}]}"""));
+                return;
+            }
+            if (path == "/update.zip" && UpdateZip is not null) { Send(response, UpdateZip); return; }
+            if (path.StartsWith("/timeshift/")) Interlocked.Increment(ref Recordings);
             if (path.StartsWith("/img/")) { Send(response, MakePoster(int.Parse(Path.GetFileNameWithoutExtension(path)))); return; }
             if (path.Contains("missing")) { response.StatusCode = 404; response.Close(); return; }
 
@@ -76,19 +89,38 @@ internal sealed class TestServer : IDisposable
         response.Close();
     }
 
-    private static string PanelAnswer(string? action) => action switch
+    private static string PanelAnswer(string? action, string id) => action switch
     {
-        null => """{"user_info":{"auth":1,"status":"Active"},"server_info":{}}""",
-        "get_live_categories" => """[{"category_id":"1","category_name":"News"}]""",
-        "get_live_streams" => """[{"name":"Panel News","stream_id":1,"stream_icon":"http://localhost:8123/img/901.png","category_id":"1"}]""",
-        "get_vod_categories" => """[{"category_id":"2","category_name":"Adventure"}]""",
-        "get_vod_streams" => """[{"name":"Salt Road (2024)","stream_id":2,"stream_icon":"http://localhost:8123/img/902.png","category_id":"2","container_extension":"avi"}]""",
-        "get_series_categories" => """[{"category_id":"3","category_name":"Mystery"}]""",
-        "get_series" => """[{"name":"Lantern Street","series_id":3,"cover":"http://localhost:8123/img/903.png","category_id":"3","plot":"Every house on the street keeps one light on, and nobody will say why."}]""",
+        null => """{"user_info":{"auth":1,"status":"Active","max_connections":"2"},"server_info":{"timezone":"Europe/London"}}""",
+        "get_live_categories" => """[{"category_id":"1","category_name":"SE | Nyheter"},{"category_id":"4","category_name":"Sport"}]""",
+        "get_live_streams" => """[{"name":"SE: Panel News HD","stream_id":4,"category_id":"1","epg_channel_id":"panel.news"},{"name":"SE: Panel News FHD","stream_id":1,"stream_icon":"http://localhost:8123/img/901.png","category_id":"1","epg_channel_id":"panel.news","tv_archive":1,"tv_archive_duration":"3"},{"name":"Panel Sport","stream_id":5,"category_id":"4","epg_channel_id":"panel.sport"}]""",
+        "get_vod_categories" => """[{"category_id":"2","category_name":"EN | Adventure"},{"category_id":"5","category_name":"SE | Äventyr"},{"category_id":"6","category_name":"Mixed"}]""",
+        "get_vod_streams" => """
+            [{"name":"Salt Road (2024)","stream_id":2,"stream_icon":"http://localhost:8123/img/902.png","category_id":"2","container_extension":"avi","rating":"7.8","added":"1765000000"},
+             {"name":"Salt Road (2024)","stream_id":6,"stream_icon":"http://localhost:8123/img/902.png","category_id":"5","container_extension":"avi","rating":"7.8","added":"1766000000"},
+             {"name":"Salt Road","stream_id":7,"stream_icon":"http://localhost:8123/img/902.png","category_id":"6","container_extension":"avi","rating":"7.8"},
+             {"name":"Glass Tide (2023)","stream_id":8,"stream_icon":"http://localhost:8123/img/905.png","category_id":"2","container_extension":"avi","rating":"8.9","added":"1764000000"},
+             {"name":"Northbound 4K (2022)","stream_id":9,"category_id":"2","container_extension":"avi","rating":"6.1","added":"1763000000"}]
+            """,
+        "get_series_categories" => """[{"category_id":"3","category_name":"EN | Mystery"}]""",
+        "get_series" => """[{"name":"Lantern Street","series_id":3,"cover":"http://localhost:8123/img/903.png","category_id":"3","genre":"Crime, Mystery","cast":"Ada Holm, Ben Ortega","rating":"8.2","last_modified":"1766000001","youtube_trailer":"abcdefghijk","plot":"Every house on the street keeps one light on, and nobody will say why."}]""",
         "get_series_info" => """{"episodes":{"1":[{"id":"31","episode_num":1,"title":"Lantern Street - S01E01 - The First Light","container_extension":"avi","season":1},{"id":"32","episode_num":2,"title":"Lantern Street - S01E02 - Number Nine","container_extension":"avi","season":1}]}}""",
-        "get_vod_info" => """{"info":{"plot":"Two drivers, one truck and a desert that moves at night."}}""",
+        "get_vod_info" => """{"info":{"plot":"Two drivers, one truck and a desert that moves at night.","genre":"Adventure","cast":"Ada Holm, Ben Ortega","director":"Mira Lund","duration_secs":6420,"rating":"7.8","youtube_trailer":"abcdefghijk","audio":{"tags":{"language":"LANG"}}}}""".Replace("LANG", id == "7" ? "swe" : "eng"),
         _ => "[]",
     };
+
+    /// <summary>A guide around the present time: half-hour programmes from yesterday until tomorrow.</summary>
+    private static string GuideXml()
+    {
+        var text = new StringBuilder("<?xml version=\"1.0\" encoding=\"UTF-8\"?><tv><channel id=\"panel.news\"><display-name>Panel News</display-name></channel>");
+        string[] news = ["Evening bulletin", "Global desk", "Debate night", "Weather & roads", "Local hour"], sport = ["Ski cross, final", "Handball highlights", "Studio review", "Classic matches", "Table tennis"];
+        var now = DateTimeOffset.UtcNow;
+        var start = new DateTimeOffset(now.Date, TimeSpan.Zero).AddHours(now.Hour).AddMinutes(now.Minute < 30 ? -20 : 10);
+        for (var i = -40; i < 40; i++)
+            foreach (var (id, names) in new[] { ("panel.news", news), ("panel.sport", sport) })
+                text.Append($"<programme start=\"{start.AddMinutes(30 * i):yyyyMMddHHmmss} +0000\" stop=\"{start.AddMinutes(30 * i + 30):yyyyMMddHHmmss} +0000\" channel=\"{id}\"><title>{names[(i + 40) % 5].Replace("&", "&amp;")}</title><desc>What happened, why it matters and what comes next, with guests in the studio.</desc></programme>");
+        return text.Append("</tv>").ToString();
+    }
 
     private static string Playlist()
     {

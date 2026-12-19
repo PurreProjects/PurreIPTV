@@ -58,7 +58,7 @@
     </ListBox>
 
     <Grid x:Name="ChannelPanel" Grid.Column="1" Margin="0,0,22,0">
-      <ListBox x:Name="Channels" Style="{StaticResource List}" ItemsSource="{Binding Live.Channels}" SelectionChanged="OnChannel" AutomationProperties.Name="Channels">
+      <ListBox x:Name="Channels" Style="{StaticResource List}" ItemsSource="{Binding Live.Channels}" SelectionChanged="OnChannel" AutomationProperties.Name="Channel list">
         <ListBox.ItemContainerStyle>
           <Style TargetType="ListBoxItem" BasedOn="{StaticResource Row}">
             <Setter Property="Background" Value="{StaticResource TealRaised}" />
