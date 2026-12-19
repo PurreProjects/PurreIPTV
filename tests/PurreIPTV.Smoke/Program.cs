@@ -47,6 +47,7 @@ internal static class Program
             Click("Episode 2");
             WaitForVideo();
             Find("Next episode");
+            Find("Mute");
             Shot("5-player");
 
             Step("Jumping ahead works");
@@ -80,6 +81,19 @@ internal static class Program
             WaitForVideo();
             Click("Add favourite");
             Shot("8-live");
+
+            Step("The live picture is silent beside the list and has sound in full screen");
+            Find("Turn on sound");
+            Click("Full screen");
+            Find("Mute", 2);
+            Thread.Sleep(500);
+            Keys("{ESC}");
+            Find("Turn on sound");
+            Click("Turn on sound");
+            Select("Arena Two");
+            Thread.Sleep(1500);
+            WaitForVideo();
+            Find("Mute");
 
             Step("A dead channel ends with a clear message");
             Select("Off Air");

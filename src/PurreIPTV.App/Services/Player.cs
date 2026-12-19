@@ -167,6 +167,8 @@ public sealed class Player : Observable
             if (id != Volatile.Read(ref request) || mp is null || vlc is null) return;
             mp.Stop();
             mp.Hwnd = window;
+            // Set before the sound starts as well, so a muted channel doesn't blurt out first.
+            mp.Volume = Level;
             using var media = new Media(vlc, item.Url, FromType.FromLocation);
             media.AddOption(":network-caching=1500");
             if (start > 0) media.AddOption(FormattableString.Invariant($":start-time={start:0.0}"));
@@ -243,9 +245,10 @@ public sealed class Player : Observable
 
     private void ApplyVolume()
     {
-        var level = muted ? 0 : volume;
-        if (!commands.IsAddingCompleted) commands.Add(() => { if (mp is not null) mp.Volume = level; });
+        if (!commands.IsAddingCompleted) commands.Add(() => { if (mp is not null) mp.Volume = Level; });
     }
+
+    private int Level => muted ? 0 : volume;
 
     private static string Clock(double seconds)
     {

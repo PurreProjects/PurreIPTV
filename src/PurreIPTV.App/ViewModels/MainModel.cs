@@ -18,7 +18,7 @@ public sealed class MainModel : Observable
     private readonly UserStateStore store;
     private Screen screen = Screen.Setup;
     private string source = "", setupError = "", notice = "";
-    private bool busy;
+    private bool busy, filmMuted;
     private CancellationTokenSource? loading;
 
     public MainModel(string folder)
@@ -55,7 +55,12 @@ public sealed class MainModel : Observable
         get => screen;
         set
         {
+            var before = screen;
             if (!Set(ref screen, value)) return;
+            // The live picture beside the channel list starts silent. Films keep their own setting.
+            if (before == Screen.Player) filmMuted = Player.IsMuted;
+            if (value == Screen.Live) Player.IsMuted = true;
+            if (value == Screen.Player) Player.IsMuted = filmMuted;
             Raise(nameof(IsSetup), nameof(IsWatch), nameof(IsLive), nameof(IsPlayer), nameof(ShowHeader));
         }
     }

@@ -61,6 +61,19 @@
     <Setter Property="Padding" Value="0" />
     <Setter Property="c:Ui.Corner" Value="23" />
   </Style>
+  <!-- The sound button says what it will do. -->
+  <Style x:Key="Sound" TargetType="Button" BasedOn="{StaticResource Round}">
+    <Setter Property="Content" Value="&#xE767;" />
+    <Setter Property="ToolTip" Value="Mute (M)" />
+    <Setter Property="AutomationProperties.Name" Value="Mute" />
+    <Style.Triggers>
+      <DataTrigger Binding="{Binding Player.IsMuted}" Value="True">
+        <Setter Property="Content" Value="&#xE74F;" />
+        <Setter Property="ToolTip" Value="Turn on sound (M)" />
+        <Setter Property="AutomationProperties.Name" Value="Turn on sound" />
+      </DataTrigger>
+    </Style.Triggers>
+  </Style>
   <!-- A button that is only its content: posters and rows. -->
   <Style x:Key="Bare" TargetType="Button">
     <Setter Property="Foreground" Value="White" />

@@ -13,7 +13,7 @@ namespace PurreIPTV.App;
 public partial class MainWindow : Window
 {
     private readonly MainModel model;
-    private bool closing, fullScreen;
+    private bool closing, fullScreen, previewMuted;
     private WindowState before;
 
     public MainWindow(MainModel model)
@@ -39,6 +39,12 @@ public partial class MainWindow : Window
         {
             if (fullScreen == value) return;
             fullScreen = value;
+            if (model.IsLive)
+            {
+                // Full screen is for watching, so it has sound. Back beside the list it is as quiet as before.
+                if (value) (previewMuted, model.Player.IsMuted) = (model.Player.IsMuted, false);
+                else model.Player.IsMuted |= previewMuted;
+            }
             if (value)
             {
                 before = WindowState;
