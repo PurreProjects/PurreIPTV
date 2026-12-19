@@ -96,6 +96,43 @@ internal static class Program
             Step("The next start remembers the playlist");
             app = Start(args[0], data);
             Find("Continue Carousel", 20);
+            app.Kill();
+            app.WaitForExit();
+
+            Step("A provider that refuses the playlist with 884 works too");
+            var second = Directory.CreateTempSubdirectory("purreiptv").FullName;
+            app = Start(args[0], second);
+            ((ValuePattern)Find("Playlist link or file").GetCurrentPattern(ValuePattern.Pattern)).SetValue(TestServer.BlockedLink);
+            Click("Add playlist");
+            Click("Salt Road", 20);
+            Thread.Sleep(1500);
+            Shot("10-panel-film");
+            Click("Close details");
+            Click("Lantern Street");
+            Find("1. The First Light");
+            Thread.Sleep(800);
+            Shot("11-panel-series");
+            Click("2. Number Nine");
+            WaitForVideo();
+            ((RangeValuePattern)Find("Position").GetCurrentPattern(RangeValuePattern.Pattern)).SetValue(30);
+            Thread.Sleep(3000);
+            Click("Back");
+            Find("Continue S1 E2");
+
+            Step("After a restart the episode continues, although its series has to be fetched again");
+            ((WindowPattern)window.GetCurrentPattern(WindowPattern.Pattern)).Close();
+            Check(app.WaitForExit(10000), "the app closes within ten seconds");
+            foreach (var file in Directory.GetFiles(second))
+                Check(!File.ReadAllText(file).Contains(TestServer.Password), $"{Path.GetFileName(file)} holds no password");
+            app = Start(args[0], second);
+            Click("Continue Lantern Street", 20);
+            WaitForVideo();
+            Thread.Sleep(1500);
+            var resumed = ((RangeValuePattern)Find("Position").GetCurrentPattern(RangeValuePattern.Pattern)).Current.Value;
+            Check(resumed > 25, $"the episode continues at {resumed:0.0}");
+            Click("Back");
+            Select("Live TV");
+            WaitForVideo();
             Console.WriteLine("Everything passed.");
             return 0;
         }
@@ -148,7 +185,7 @@ internal static class Program
         throw new Exception($"\"{name}\" did not appear.");
     }
 
-    private static void Click(string name) => ((InvokePattern)Find(name).GetCurrentPattern(InvokePattern.Pattern)).Invoke();
+    private static void Click(string name, int seconds = 10) => ((InvokePattern)Find(name, seconds).GetCurrentPattern(InvokePattern.Pattern)).Invoke();
 
     private static void Select(string name)
     {

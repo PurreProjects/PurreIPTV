@@ -14,7 +14,7 @@ public sealed record Card(Title Title, double Fraction = 0, string Left = "")
     {
         Title.IsSeries ? "Series" : "Film",
         Title.Year?.ToString(),
-        Title.IsSeries ? Title.Episodes.Count == 1 ? "1 episode" : $"{Title.Episodes.Count} episodes" : null,
+        !Title.IsSeries || Title.Episodes.Count == 0 ? null : Title.Episodes.Count == 1 ? "1 episode" : $"{Title.Episodes.Count} episodes",
         Title.Group,
     }.Where(x => x is not null).Distinct());
 }
@@ -31,20 +31,54 @@ public sealed record EpisodeRow(Episode Episode, double Fraction)
 public sealed class Detail : Observable
 {
     private readonly UserState state;
+    private readonly Func<Title, Task>? fetch;
     private int season;
+    private string message = "";
 
-    public Detail(Title title, UserState state)
+    /// <param name="fetch">Asks the provider for more about this title. Null when there is nothing more to ask.</param>
+    public Detail(Title title, UserState state, Func<Title, Task>? fetch)
     {
         this.state = state;
+        this.fetch = title.HasDetails ? null : fetch;
         Card = new Card(title);
-        Seasons = title.Episodes.Select(e => e.Season).Distinct().ToList();
-        Next = WatchModel.NextEpisode(title, state);
-        season = Next?.Season ?? 1;
+        season = WatchModel.NextEpisode(title, state)?.Season ?? 1;
+        Ready = LoadAsync();
     }
 
     public Card Card { get; }
-    public Episode? Next { get; }
-    public IReadOnlyList<int> Seasons { get; }
+    /// <summary>Done when the episodes are there, or could not be fetched.</summary>
+    public Task Ready { get; private set; }
+    public IReadOnlyList<int> Seasons => Card.Title.Episodes.Select(e => e.Season).Distinct().ToList();
+    public string Meta => Card.Meta;
+    public string Plot => Card.Title.Plot;
+    public string Message { get => message; private set => Set(ref message, value); }
+    public bool CanPlay => !Card.Title.IsSeries || Card.Title.Episodes.Count > 0;
+    public bool CanRetry { get; private set; }
+
+    public void Retry() => Ready = LoadAsync();
+
+    private async Task LoadAsync()
+    {
+        if (fetch is null || Card.Title.HasDetails) return;
+        var isSeries = Card.Title.IsSeries;
+        CanRetry = false;
+        Message = isSeries ? "Loading episodes" : "";
+        Raise(nameof(CanRetry));
+        try
+        {
+            await fetch(Card.Title);
+            Message = isSeries && Card.Title.Episodes.Count == 0 ? "Your provider lists no episodes for this series." : "";
+        }
+        catch (PlaylistException e)
+        {
+            // A film plays fine without its description.
+            Message = isSeries ? "The episodes couldn't be loaded. " + e.Message : "";
+            CanRetry = isSeries;
+        }
+        season = WatchModel.NextEpisode(Card.Title, state)?.Season ?? 1;
+        Raise(nameof(Seasons), nameof(Season), nameof(Episodes), nameof(Meta), nameof(Plot), nameof(CanPlay), nameof(CanRetry), nameof(PlayLabel));
+    }
+
     public string PlayLabel => WatchModel.PlayLabel(Card.Title, state);
     public bool IsInMyList => state.MyList.Contains(Card.Title.Id);
     public string MyListLabel => IsInMyList ? "Remove from my list" : "Add to my list";
@@ -67,7 +101,7 @@ public sealed class WatchModel(MainModel main) : Observable
     private string query = "";
     private IReadOnlyList<object> sections = [];
     private Detail? detail;
-    private Dictionary<string, Title> byId = [], byEpisode = [];
+    private Dictionary<string, Title> byId = [];
     private Title? playing;
 
     private UserState State => main.State;
@@ -95,7 +129,6 @@ public sealed class WatchModel(MainModel main) : Observable
     public void Load()
     {
         byId = main.Library.Films.Concat(main.Library.Series).ToDictionary(t => t.Id);
-        byEpisode = main.Library.Series.SelectMany(s => s.Episodes, (s, e) => (s, e)).ToDictionary(x => x.e.Id, x => x.s);
         Detail = null;
         Rebuild();
     }
@@ -161,11 +194,9 @@ public sealed class WatchModel(MainModel main) : Observable
         var seen = new HashSet<string>();
         foreach (var (id, progress) in State.Progress.OrderByDescending(p => p.Value.Updated))
         {
-            if (!byEpisode.TryGetValue(id, out var title) && !byId.TryGetValue(id, out title)) continue;
-            if (!seen.Add(title.Id)) continue;
-            var episode = title.Episodes.FirstOrDefault(e => e.Id == id);
+            if (!byId.TryGetValue(progress.SeriesId ?? id, out var title) || !seen.Add(title.Id)) continue;
             var minutes = Math.Max(1, (int)Math.Round((progress.Duration - progress.Seconds) / 60));
-            cards.Add(new Card(title, progress.Fraction, episode is null ? $"{minutes} min left" : $"S{episode.Season} E{episode.Number}"));
+            cards.Add(new Card(title, progress.Fraction, progress.SeriesId is null ? $"{minutes} min left" : $"S{progress.Season} E{progress.Episode}"));
             if (cards.Count == 20) break;
         }
         return cards;
@@ -173,17 +204,21 @@ public sealed class WatchModel(MainModel main) : Observable
 
     /// <summary>The episode you were last watching, otherwise the first one.</summary>
     public static Episode? NextEpisode(Title title, UserState state) =>
-        title.Episodes.Where(e => state.Progress.ContainsKey(e.Id)).MaxBy(e => state.Progress[e.Id].Updated)
-        ?? title.Episodes.FirstOrDefault();
+        title.Episodes.FirstOrDefault(e => e.Id == state.LastIn(title.Id)?.Key) ?? title.Episodes.FirstOrDefault();
 
     public static string PlayLabel(Title title, UserState state)
     {
-        var next = NextEpisode(title, state);
-        var started = state.Progress.ContainsKey(next?.Id ?? title.Id);
-        return (started ? "Continue" : "Play") + (next is null ? "" : $" S{next.Season} E{next.Number}");
+        if (!title.IsSeries) return state.Progress.ContainsKey(title.Id) ? "Continue" : "Play";
+        if (state.LastIn(title.Id) is { } last) return $"Continue S{last.Value.Season} E{last.Value.Episode}";
+        return title.Episodes.FirstOrDefault() is { } first ? $"Play S{first.Season} E{first.Number}" : "Play";
     }
 
-    public void Open(Title title) => Detail = new Detail(title, State);
+    public void Open(Title title)
+    {
+        var login = main.Library.Login;
+        Detail = new Detail(title, State, login is null || title.RemoteId is null ? null : t => main.LoadDetailsAsync(t, login));
+    }
+
     public void CloseDetail() => Detail = null;
 
     public void ToggleMyList()
@@ -194,8 +229,16 @@ public sealed class WatchModel(MainModel main) : Observable
     }
 
     /// <param name="episode">Leave out to continue where you were.</param>
-    public void Play(Title title, VideoHost host, Episode? episode = null)
+    public async void Play(Title title, VideoHost host, Episode? episode = null)
     {
+        if (title.IsSeries && title.Episodes.Count == 0)
+        {
+            // The episodes have to be fetched first. Show that, and go on if you are still here when they arrive.
+            if (Detail?.Card.Title != title) Open(title);
+            var waiting = Detail!;
+            await waiting.Ready;
+            if (Detail != waiting || title.Episodes.Count == 0) return;
+        }
         KeepPosition();
         Playable? item = title.IsSeries ? episode ?? NextEpisode(title, State) : title.Film;
         if (item is null) return;
@@ -229,7 +272,7 @@ public sealed class WatchModel(MainModel main) : Observable
     {
         if (main.Player.IsLive || main.Player.Current is not { } item) return;
         var (position, duration) = (main.Player.Position, main.Player.Duration);
-        State.SaveProgress(item.Id, position, duration, DateTimeOffset.UtcNow);
+        State.SaveProgress(item, position, duration, DateTimeOffset.UtcNow);
         if (duration > 0 && !State.Progress.ContainsKey(item.Id) && position / duration >= 0.95) MarkWatched(item);
     }
 
@@ -237,7 +280,7 @@ public sealed class WatchModel(MainModel main) : Observable
     private void MarkWatched(Playable item)
     {
         State.Progress.Remove(item.Id);
-        if (Following() is { } next) State.Progress.TryAdd(next.Id, new Progress(0, 0, DateTimeOffset.UtcNow));
+        if (Following() is { } next) State.Queue(next, DateTimeOffset.UtcNow);
     }
 
     /// <summary>Back from the player to the posters.</summary>

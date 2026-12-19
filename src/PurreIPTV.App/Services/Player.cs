@@ -182,7 +182,7 @@ public sealed class Player : Observable
         {
             LibVLCSharp.Shared.Core.Initialize();
             vlc = new LibVLC("--no-video-title-show", "--quiet");
-            vlc.SetUserAgent("PurreIPTV", "PurreIPTV/0.1");
+            vlc.SetUserAgent("PurreIPTV", "PurreIPTV/0.2");
             mp = new MediaPlayer(vlc) { EnableMouseInput = false, EnableKeyInput = false };
             mp.Playing += (_, _) => OnUi(() =>
             {

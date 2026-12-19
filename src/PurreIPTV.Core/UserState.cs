@@ -2,7 +2,8 @@ using System.Text.Json;
 
 namespace PurreIPTV.Core;
 
-public sealed record Progress(double Seconds, double Duration, DateTimeOffset Updated)
+/// <param name="SeriesId">For an episode, the series it belongs to, since episodes may not be loaded yet.</param>
+public sealed record Progress(double Seconds, double Duration, DateTimeOffset Updated, string? SeriesId = null, int Season = 0, int Episode = 0)
 {
     public double Fraction => Duration > 0 ? Math.Clamp(Seconds / Duration, 0, 1) : 0;
 }
@@ -18,12 +19,23 @@ public sealed class UserState
     public Dictionary<string, Progress> Progress { get; set; } = [];
 
     /// <summary>Remembers a position. Nearly finished counts as watched and is dropped.</summary>
-    public void SaveProgress(string id, double seconds, double duration, DateTimeOffset now)
+    public void SaveProgress(Playable item, double seconds, double duration, DateTimeOffset now)
     {
         if (duration <= 0 || seconds < 10) return;
-        if (seconds / duration >= 0.95) Progress.Remove(id);
-        else Progress[id] = new Progress(seconds, duration, now);
+        if (seconds / duration >= 0.95) Progress.Remove(item.Id);
+        else Progress[item.Id] = At(item, seconds, duration, now);
     }
+
+    /// <summary>Puts an episode in line as the next one to watch.</summary>
+    public void Queue(Episode episode, DateTimeOffset now) => Progress.TryAdd(episode.Id, At(episode, 0, 0, now));
+
+    private static Progress At(Playable item, double seconds, double duration, DateTimeOffset now) => item is Episode e
+        ? new Progress(seconds, duration, now, e.SeriesId, e.Season, e.Number) : new Progress(seconds, duration, now);
+
+    /// <summary>Where you are in a series: the episode watched last.</summary>
+    public KeyValuePair<string, Progress>? LastIn(string seriesId) =>
+        Progress.Where(p => p.Value.SeriesId == seriesId).OrderByDescending(p => p.Value.Updated)
+            .Select(p => (KeyValuePair<string, Progress>?)p).FirstOrDefault();
 }
 
 public sealed class UserStateStore(string path)
