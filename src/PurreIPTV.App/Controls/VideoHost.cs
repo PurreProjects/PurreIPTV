@@ -26,6 +26,9 @@ public sealed class VideoHost : HwndHost
     /// <summary>Hides the mouse pointer while it rests on the picture.</summary>
     public bool HidePointer { get; set; }
 
+    /// <summary>Lets you move the whole window by dragging the picture.</summary>
+    public bool DragsWindow { get; set; }
+
     protected override HandleRef BuildWindowCore(HandleRef parent)
     {
         if (!registered)
@@ -59,6 +62,11 @@ public sealed class VideoHost : HwndHost
                 lastPosition = lParam;
                 PointerMoved?.Invoke();
                 break;
+            case 0x0201 when DragsWindow: // WM_LBUTTONDOWN, handed on as if the title bar was pressed
+                ReleaseCapture();
+                SendMessage(GetAncestor(hwnd, 2), 0xA1, 2, 0);
+                handled = true;
+                return 0;
             case 0x0203: // WM_LBUTTONDBLCLK
                 wasDouble = true;
                 DoubleClicked?.Invoke();
@@ -101,6 +109,12 @@ public sealed class VideoHost : HwndHost
     private static extern IntPtr LoadCursor(IntPtr instance, IntPtr name);
     [DllImport("user32.dll")]
     private static extern IntPtr SetCursor(IntPtr cursor);
+    [DllImport("user32.dll")]
+    private static extern bool ReleaseCapture();
+    [DllImport("user32.dll")]
+    private static extern IntPtr GetAncestor(IntPtr window, uint which);
+    [DllImport("user32.dll", EntryPoint = "SendMessageW")]
+    private static extern IntPtr SendMessage(IntPtr window, int message, IntPtr wParam, IntPtr lParam);
     [DllImport("gdi32.dll")]
     private static extern IntPtr GetStockObject(int index);
     [DllImport("kernel32.dll", EntryPoint = "GetModuleHandleW", CharSet = CharSet.Unicode)]

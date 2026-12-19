@@ -8,7 +8,7 @@
         WindowStartupLocation="CenterScreen" Background="{StaticResource Plum}" Foreground="White"
         FontFamily="{StaticResource AppFont}" FontSize="16" UseLayoutRounding="True" TextOptions.TextFormattingMode="Ideal">
   <Grid>
-    <Grid.RowDefinitions><RowDefinition Height="Auto" /><RowDefinition Height="Auto" /><RowDefinition /></Grid.RowDefinitions>
+    <Grid.RowDefinitions><RowDefinition Height="Auto" /><RowDefinition Height="Auto" /><RowDefinition /><RowDefinition Height="Auto" /></Grid.RowDefinitions>
 
     <DockPanel x:Name="Header" Margin="40,14" LastChildFill="False"
                Visibility="{Binding ShowHeader, Converter={x:Static s:VisibleWhen.Instance}}">
@@ -25,8 +25,13 @@
         <RadioButton Style="{StaticResource Tab}" GroupName="Tab" Content="Series" IsChecked="{Binding Watch.IsSeries}" />
         <RadioButton Style="{StaticResource Tab}" GroupName="Tab" Content="My list" IsChecked="{Binding Watch.IsMyList}" />
       </StackPanel>
+      <StackPanel Orientation="Horizontal" Margin="22,0,0,0" VerticalAlignment="Center"
+                  Visibility="{Binding IsLive, Converter={x:Static s:VisibleWhen.Instance}}">
+        <RadioButton x:Name="ListTab" Style="{StaticResource Tab}" GroupName="LiveTab" Content="Channels" IsChecked="True" Click="OnLiveTab" />
+        <RadioButton x:Name="GuideTab" Style="{StaticResource Tab}" GroupName="LiveTab" Content="Guide" Click="OnLiveTab" />
+      </StackPanel>
       <Button x:Name="MenuButton" DockPanel.Dock="Right" Style="{StaticResource Round}" Content="&#xE712;" Margin="12,0,0,0" Background="#33FFFFFF"
-              AutomationProperties.Name="Playlist menu" ToolTip="Playlist" Click="OnMenu" />
+              AutomationProperties.Name="Main menu" ToolTip="Playlist and settings" Click="OnMenu" />
       <Button x:Name="LanguageButton" DockPanel.Dock="Right" Style="{StaticResource Flat}" Height="44" c:Ui.Corner="22" Margin="12,0,0,0" Background="#33FFFFFF"
               Content="{Binding LanguageLabel}" ToolTip="Languages shown" AutomationProperties.Name="Languages" Click="OnLanguages"
               Visibility="{Binding LanguageLabel, Converter={x:Static s:VisibleWhen.Instance}}" />
@@ -39,12 +44,25 @@
     </DockPanel>
 
     <Border x:Name="NoticeBar" Grid.Row="1" Background="#33FFFFFF" Padding="40,10">
-      <TextBlock Text="{Binding Notice}" TextWrapping="Wrap" />
+      <StackPanel>
+        <TextBlock Text="{Binding Notice}" TextWrapping="Wrap" Visibility="{Binding Notice, Converter={x:Static s:VisibleWhen.Instance}}" />
+        <DockPanel Visibility="{Binding UpdateLabel, Converter={x:Static s:VisibleWhen.Instance}}">
+          <Button x:Name="UpdateLater" DockPanel.Dock="Right" Style="{StaticResource Flat}" Height="40" Background="Transparent" Content="Not now" Click="OnUpdateLater" />
+          <Button x:Name="UpdateNow" DockPanel.Dock="Right" Style="{StaticResource Primary}" Height="40" Content="Update now" Click="OnUpdate" />
+          <TextBlock x:Name="UpdateText" VerticalAlignment="Center" FontWeight="SemiBold" Text="{Binding UpdateLabel}" />
+        </DockPanel>
+      </StackPanel>
     </Border>
 
     <v:WatchView x:Name="Watch" Grid.Row="2" Visibility="{Binding IsWatch, Converter={x:Static s:VisibleWhen.Instance}}" />
     <v:LiveView x:Name="Live" Grid.Row="2" Visibility="{Binding IsLive, Converter={x:Static s:VisibleWhen.Instance}}" />
     <v:PlayerView x:Name="Film" Grid.Row="2" Visibility="{Binding IsPlayer, Converter={x:Static s:VisibleWhen.Instance}}" />
+    <v:SeveralView x:Name="Several" Grid.Row="2" Visibility="{Binding IsSeveral, Converter={x:Static s:VisibleWhen.Instance}}" />
+    <StackPanel x:Name="MiniBar" Grid.Row="3" Orientation="Horizontal" HorizontalAlignment="Center" Margin="0,6" Visibility="Collapsed">
+      <Button Style="{StaticResource Round}" Width="36" Height="36" c:Ui.Corner="18" FontSize="14" Background="#33FFFFFF" Content="&#xE769;" Click="OnMiniPause" AutomationProperties.Name="Play or pause in the small window" ToolTip="Play or pause" />
+      <Button Style="{StaticResource Sound}" Width="36" Height="36" c:Ui.Corner="18" FontSize="14" Background="#33FFFFFF" Margin="8,0" Click="OnMiniMute" />
+      <Button Style="{StaticResource Flat}" Height="36" FontSize="14" Padding="14,0" Background="#33FFFFFF" Content="Back to the app" Click="OnMiniBack" />
+    </StackPanel>
     <TextBlock Grid.Row="2" HorizontalAlignment="Center" VerticalAlignment="Center" FontSize="22" FontWeight="SemiBold" Text="Opening your playlist"
                Visibility="{Binding IsOpening, Converter={x:Static s:VisibleWhen.Instance}}" />
     <v:SetupView Grid.Row="2" Visibility="{Binding IsSetup, Converter={x:Static s:VisibleWhen.Instance}}" />

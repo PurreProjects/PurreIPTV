@@ -46,7 +46,11 @@ public static class M3uParser
                         info?.Get("tvg-id") ?? "",
                         info?.Duration ?? -1,
                         userAgent ?? info?.Get("user-agent"),
-                        referrer));
+                        referrer,
+                        info?.Get("catchup") ?? info?.Get("catchup-type") ?? "",
+                        info?.Get("catchup-source") ?? "",
+                        int.TryParse(info?.Get("catchup-days") ?? info?.Get("timeshift") ?? info?.Get("tvg-rec"), out var days) ? Math.Clamp(days, 0, 30)
+                            : info?.Get("catchup") is not null ? 1 : 0));
                 }
                 info = null;
                 group = userAgent = referrer = null;

@@ -17,6 +17,18 @@ public sealed class UserState
     /// <summary>The languages shown in the lists. Empty means all of them.</summary>
     public HashSet<string> Languages { get; set; } = [Core.Languages.Swedish, Core.Languages.English, Core.Languages.Unmarked];
     public HashSet<string> Favourites { get; set; } = [];
+    /// <summary>Groups you have hidden, and the order you want. Names start with "live:", "film:" or "series:".</summary>
+    public HashSet<string> HiddenGroups { get; set; } = [];
+    public List<string> GroupOrder { get; set; } = [];
+    /// <summary>The quality picked for a channel, by the id of the channel.</summary>
+    public Dictionary<string, string> Variants { get; set; } = [];
+    /// <summary>Empty lets the film decide.</summary>
+    public string SubtitleLanguage { get; set; } = "";
+    public string SoundLanguage { get; set; } = "";
+    public bool PlayNextEpisode { get; set; } = true;
+    public string? ProtectedFilmKey { get; set; }
+    public string? ProtectedGuideLink { get; set; }
+    public DateTimeOffset LastUpdateCheck { get; set; }
     public HashSet<string> MyList { get; set; } = [];
     public Dictionary<string, Progress> Progress { get; set; } = [];
 
@@ -26,6 +38,13 @@ public sealed class UserState
         if (duration <= 0 || seconds < 10) return;
         if (seconds / duration >= 0.95) Progress.Remove(item.Id);
         else Progress[item.Id] = At(item, seconds, duration, now);
+    }
+
+    /// <summary>Your own order first, then the provider's, without the hidden ones.</summary>
+    public IEnumerable<string> Arrange(string kind, IEnumerable<string> groups)
+    {
+        var places = GroupOrder.Index().ToDictionary(x => x.Item, x => x.Index);
+        return groups.Where(g => !HiddenGroups.Contains(kind + g)).OrderBy(g => places.GetValueOrDefault(kind + g, int.MaxValue));
     }
 
     /// <summary>Puts an episode in line as the next one to watch.</summary>
