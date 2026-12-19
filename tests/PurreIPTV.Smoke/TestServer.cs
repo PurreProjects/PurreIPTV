@@ -105,6 +105,8 @@ internal sealed class TestServer : IDisposable
             Add(name, group, "live", ".ts", picture: id % 3 == 1);
         Add("Off Air", "News", "live", "-missing.ts", picture: false);
         for (var i = 1; i <= 300; i++) Add($"Regional {i}", "Regional", "live", ".ts", picture: false);
+        Add("Berg TV", "DE | TV", "live", ".ts", picture: false);
+        Add("Der Letzte Zug (2021)", "DE | Filme", "movie", ".avi", picture: false);
         Add("SE: Kanal Norr", "SE | Allmänt", "live", ".ts", picture: false);
         foreach (var name in new[] { "The Last Ferry (2024)", "Harbour Lights (2023)", "Red Summit (2025)", "Glasshouse (2024)", "Low Tide (2021)", "Winter Road (2022)", "A Film With a Surprisingly Long Title (2020)", "Quiet Harbour (2019)", "Northbound (2018)", "Salt (2017)" })
             Add(name, "Drama", "movie", ".avi", picture: id % 4 != 0);

@@ -100,6 +100,28 @@ public partial class MainWindow : Window
         new ContextMenu { Items = { refresh, change }, PlacementTarget = MenuButton, Placement = PlacementMode.Bottom, IsOpen = true };
     }
 
+    private void OnLanguages(object sender, RoutedEventArgs e)
+    {
+        var menu = new ContextMenu { PlacementTarget = LanguageButton, Placement = PlacementMode.Bottom };
+        Add("All languages", null);
+        foreach (var (language, count) in model.LanguageCounts()) Add($"{(language.Length > 0 ? language : "Not marked")} ({count:N0})", language);
+        Tick();
+        menu.IsOpen = true;
+
+        void Add(string text, string? language)
+        {
+            // The menu stays open, so you can pick several.
+            var item = new MenuItem { Header = text, Tag = language, StaysOpenOnClick = true };
+            item.Click += (_, _) => { model.ToggleLanguage(language); Tick(); };
+            menu.Items.Add(item);
+        }
+        void Tick()
+        {
+            foreach (MenuItem item in menu.Items)
+                item.IsChecked = item.Tag is string language ? model.State.Languages.Contains(language) : model.State.Languages.Count == 0;
+        }
+    }
+
     protected override void OnPreviewKeyDown(KeyEventArgs e)
     {
         base.OnPreviewKeyDown(e);
@@ -117,6 +139,10 @@ public partial class MainWindow : Window
             case Key.F or Key.F11 when watching: IsFullScreen = !IsFullScreen; break;
             case Key.M when watching: player.IsMuted = !player.IsMuted; break;
             case Key.Space when model.IsPlayer: player.TogglePause(); break;
+            case Key.Home when model.IsPlayer: player.Seek(0); break;
+            case Key.OemComma when model.IsPlayer: player.Speed -= 0.25; break;
+            case Key.OemPeriod when model.IsPlayer: player.Speed += 0.25; break;
+            case Key.I when model.IsPlayer: Film.ToggleInfo(); break;
             case Key.Left when model.IsPlayer: player.Seek(player.Position - 10); break;
             case Key.Right when model.IsPlayer: player.Seek(player.Position + 10); break;
             case Key.Up when free: player.Volume += 5; break;

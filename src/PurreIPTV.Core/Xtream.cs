@@ -114,7 +114,8 @@ public static partial class Xtream
             if (Text(item, "stream_id") is not { Length: > 0 } id || Text(item, "name") is not { Length: > 0 } name) continue;
             var url = login.Stream("live", id, login.LiveFormat);
             var key = LibraryBuilder.StableId("live", name, url);
-            if (seen.Add(key)) channels.Add(new Channel(key, channels.Count + 1, name, group, url, Text(item, "stream_icon"), Text(item, "epg_channel_id")));
+            if (seen.Add(key)) channels.Add(new Channel(key, channels.Count + 1, name, group, url, Text(item, "stream_icon"), Text(item, "epg_channel_id"))
+                { Language = Languages.Of(group, name, Text(item, "epg_channel_id")) });
         }
 
         var films = new List<Title>();
@@ -127,7 +128,7 @@ public static partial class Xtream
             var parsed = TitleParser.Parse(name);
             var poster = Text(item, "stream_icon");
             films.Add(new Title(key, MediaKind.Film, parsed.Name, parsed.Year ?? Year(Text(item, "year")), group, poster,
-                new FilmStream(key, parsed.Name, url, poster), []) { RemoteId = id, Plot = Text(item, "plot") });
+                new FilmStream(key, parsed.Name, url, poster), []) { RemoteId = id, Plot = Text(item, "plot"), Language = Languages.Of(group, name) });
         }
 
         var series = new List<Title>();
@@ -138,11 +139,11 @@ public static partial class Xtream
             if (!seen.Add(key)) continue;
             var parsed = TitleParser.Parse(name);
             var year = parsed.Year ?? Year(Text(item, "releaseDate")) ?? Year(Text(item, "release_date"));
-            series.Add(new Title(key, MediaKind.Series, parsed.Name, year, group, Text(item, "cover"), null, []) { RemoteId = id, Plot = Text(item, "plot") });
+            series.Add(new Title(key, MediaKind.Series, parsed.Name, year, group, Text(item, "cover"), null, []) { RemoteId = id, Plot = Text(item, "plot"), Language = Languages.Of(group, name) });
         }
 
         var missing = Lists.Where(l => l.Name.Length > 0 && !root.TryGetProperty(l.Action, out _)).Select(l => l.Name).ToList();
-        return new Library(Swedish.First(channels), films, series, null) { Login = login, Missing = missing };
+        return Library.Sorted(channels, films, series, null) with { Login = login, Missing = missing };
     }
 
     /// <summary>Adds the description, and for a series its episodes, from the answer to a question about one title.</summary>

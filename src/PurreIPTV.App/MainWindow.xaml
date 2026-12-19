@@ -27,6 +27,9 @@
       </StackPanel>
       <Button x:Name="MenuButton" DockPanel.Dock="Right" Style="{StaticResource Round}" Content="&#xE712;" Margin="12,0,0,0" Background="#33FFFFFF"
               AutomationProperties.Name="Playlist menu" ToolTip="Playlist" Click="OnMenu" />
+      <Button x:Name="LanguageButton" DockPanel.Dock="Right" Style="{StaticResource Flat}" Height="44" c:Ui.Corner="22" Margin="12,0,0,0" Background="#33FFFFFF"
+              Content="{Binding LanguageLabel}" ToolTip="Languages shown" AutomationProperties.Name="Languages" Click="OnLanguages"
+              Visibility="{Binding LanguageLabel, Converter={x:Static s:VisibleWhen.Instance}}" />
       <TextBox DockPanel.Dock="Right" Width="230" VerticalAlignment="Center" c:Ui.Hint="Search titles" AutomationProperties.Name="Search titles"
                Text="{Binding Watch.Query, UpdateSourceTrigger=PropertyChanged, Delay=250}"
                Visibility="{Binding IsWatch, Converter={x:Static s:VisibleWhen.Instance}}" />

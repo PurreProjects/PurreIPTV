@@ -14,10 +14,14 @@ public sealed class VideoHost : HwndHost
     private static readonly IntPtr DefWindowProc = NativeLibrary.GetExport(NativeLibrary.Load("user32.dll"), "DefWindowProcW");
     private static bool registered;
     private IntPtr lastPosition = -1;
+    private bool wasDouble;
 
     public event Action? Ready;
     public event Action? PointerMoved;
     public event Action? DoubleClicked;
+    public event Action? Clicked;
+    /// <summary>The mouse wheel: 1 for up, -1 for down.</summary>
+    public event Action<int>? Wheel;
 
     /// <summary>Hides the mouse pointer while it rests on the picture.</summary>
     public bool HidePointer { get; set; }
@@ -56,8 +60,17 @@ public sealed class VideoHost : HwndHost
                 PointerMoved?.Invoke();
                 break;
             case 0x0203: // WM_LBUTTONDBLCLK
+                wasDouble = true;
                 DoubleClicked?.Invoke();
                 break;
+            case 0x0202: // WM_LBUTTONUP, which also comes after a double click
+                if (!wasDouble) Clicked?.Invoke();
+                wasDouble = false;
+                break;
+            case 0x020A: // WM_MOUSEWHEEL
+                Wheel?.Invoke(Math.Sign((short)(wParam.ToInt64() >> 16)));
+                handled = true;
+                return 0;
             case 0x0020 when HidePointer: // WM_SETCURSOR
                 SetCursor(IntPtr.Zero);
                 handled = true;

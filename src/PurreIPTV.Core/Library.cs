@@ -10,7 +10,10 @@ public enum MediaKind { Live, Film, Series }
 public abstract record Playable(string Id, string Name, string Url, string Logo, string? UserAgent, string? Referrer);
 
 public sealed record Channel(string Id, int Number, string Name, string Group, string Url, string Logo, string TvgId,
-    string? UserAgent = null, string? Referrer = null) : Playable(Id, Name, Url, Logo, UserAgent, Referrer);
+    string? UserAgent = null, string? Referrer = null) : Playable(Id, Name, Url, Logo, UserAgent, Referrer)
+{
+    public string Language { get; init; } = Languages.Unmarked;
+}
 
 public sealed record Episode(string Id, string SeriesId, string SeriesName, int Season, int Number, string Name, string Url, string Logo,
     string? UserAgent = null, string? Referrer = null) : Playable(Id, Name, Url, Logo, UserAgent, Referrer);
@@ -24,6 +27,7 @@ public sealed record Title(string Id, MediaKind Kind, string Name, int? Year, st
 {
     public IReadOnlyList<Episode> Episodes { get; set; } = Episodes;
     public string Plot { get; set; } = "";
+    public string Language { get; init; } = Languages.Unmarked;
     /// <summary>The provider's own number, when it can tell more about this title on request.</summary>
     public string? RemoteId { get; init; }
     public bool HasDetails { get; set; }
@@ -32,6 +36,11 @@ public sealed record Title(string Id, MediaKind Kind, string Name, int? Year, st
 
 public sealed record Library(IReadOnlyList<Channel> Channels, IReadOnlyList<Title> Films, IReadOnlyList<Title> Series, string? GuideUrl)
 {
+    /// <summary>Puts Swedish and English first, and numbers the channels in that order.</summary>
+    public static Library Sorted(IEnumerable<Channel> channels, IEnumerable<Title> films, IEnumerable<Title> series, string? guideUrl) => new(
+        channels.OrderBy(c => Languages.Rank(c.Language)).Select((c, i) => c with { Number = i + 1 }).ToList(),
+        films.OrderBy(t => Languages.Rank(t.Language)).ToList(), series.OrderBy(t => Languages.Rank(t.Language)).ToList(), guideUrl);
+
     public static Library Empty { get; } = new([], [], [], null);
     /// <summary>Set when the library came through the provider's player interface.</summary>
     public XtreamLogin? Login { get; init; }
@@ -87,7 +96,7 @@ public static partial class LibraryBuilder
                     var channelId = StableId("live", entry.Title, entry.Url);
                     if (!seen.Add(channelId)) break;
                     channels.Add(new Channel(channelId, channels.Count + 1, entry.Title, group, entry.Url, entry.Logo,
-                        entry.TvgId, entry.UserAgent, entry.Referrer));
+                        entry.TvgId, entry.UserAgent, entry.Referrer) { Language = Languages.Of(group, entry.Title, entry.TvgId) });
                     break;
 
                 case MediaKind.Film:
@@ -95,7 +104,7 @@ public static partial class LibraryBuilder
                     if (!seen.Add(filmId)) break;
                     var film = TitleParser.Parse(entry.Title);
                     films.Add(new Title(filmId, MediaKind.Film, film.Name, film.Year, group, entry.Logo,
-                        new FilmStream(filmId, film.Name, entry.Url, entry.Logo, entry.UserAgent, entry.Referrer), []));
+                        new FilmStream(filmId, film.Name, entry.Url, entry.Logo, entry.UserAgent, entry.Referrer), []) { Language = Languages.Of(group, entry.Title) });
                     break;
 
                 case MediaKind.Series:
@@ -104,7 +113,7 @@ public static partial class LibraryBuilder
                     var parsed = TitleParser.Parse(entry.Title);
                     var key = $"{group}\n{parsed.Name}".ToUpperInvariant();
                     if (!series.TryGetValue(key, out var draft))
-                        series[key] = draft = new SeriesDraft(Hash("series\n" + key), parsed.Name, parsed.Year, group, entry.Logo);
+                        series[key] = draft = new SeriesDraft(Hash("series\n" + key), parsed.Name, parsed.Year, group, entry.Logo, Languages.Of(group, entry.Title));
                     var season = parsed.Season ?? 1;
                     var number = parsed.Episode ?? draft.Episodes.Count + 1;
                     draft.Episodes.Add(new Episode(episodeId, draft.Id, draft.Name, season, number, parsed.EpisodeName,
@@ -114,11 +123,11 @@ public static partial class LibraryBuilder
         }
 
         var shows = series.Values.Select(d => new Title(d.Id, MediaKind.Series, d.Name, d.Year, d.Group, d.Poster, null,
-            d.Episodes.OrderBy(e => e.Season).ThenBy(e => e.Number).ToList())).ToList();
-        return new Library(Swedish.First(channels), films, shows, playlist.GuideUrl);
+            d.Episodes.OrderBy(e => e.Season).ThenBy(e => e.Number).ToList()) { Language = d.Language }).ToList();
+        return Library.Sorted(channels, films, shows, playlist.GuideUrl);
     }
 
-    private sealed record SeriesDraft(string Id, string Name, int? Year, string Group, string Poster)
+    private sealed record SeriesDraft(string Id, string Name, int? Year, string Group, string Poster, string Language)
     {
         public List<Episode> Episodes { get; } = [];
     }

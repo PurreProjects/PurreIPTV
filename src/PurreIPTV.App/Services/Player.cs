@@ -10,6 +10,8 @@ namespace PurreIPTV.App.Services;
 
 public enum PlayState { Idle, Loading, Playing, Paused, Failed }
 
+public enum PictureSize { Fit, Fill, Wide, Classic }
+
 public sealed record MediaTrack(int Id, string Name, bool IsActive);
 
 /// <summary>
@@ -29,6 +31,9 @@ public sealed class Player : Observable
     private int request, retries, volume = 80;
     private double startAt, position, duration;
     private bool muted;
+    private double speed = 1, subtitleDelay, audioDelay;
+    private PictureSize picture;
+    private (DateTime At, double Position) measured;
     private DateTime playingSince;
     private PlayState state;
     private string message = "";
@@ -82,10 +87,45 @@ public sealed class Player : Observable
         }
     }
 
+    /// <summary>1 is normal speed.</summary>
+    public double Speed
+    {
+        get => speed;
+        set
+        {
+            if (!Set(ref speed, Math.Clamp(Math.Round(value * 4) / 4, 0.5, 2))) return;
+            Raise(nameof(SpeedText));
+            measured = default;
+            ApplyPicture();
+        }
+    }
+    public string SpeedText => FormattableString.Invariant($"{Speed:0.##}x");
+
+    /// <summary>How fast the picture really moves, measured against the clock. 0 when not known yet.</summary>
+    public double RealSpeed { get; private set; }
+
+    public PictureSize Picture { get => picture; set { if (Set(ref picture, value)) ApplyPicture(); } }
+    /// <summary>In seconds. Above zero shows subtitles later.</summary>
+    public double SubtitleDelay { get => subtitleDelay; set { if (Set(ref subtitleDelay, Math.Round(value, 2))) ApplyPicture(); } }
+    /// <summary>In seconds. Above zero plays the sound later.</summary>
+    public double AudioDelay { get => audioDelay; set { if (Set(ref audioDelay, Math.Round(value, 2))) ApplyPicture(); } }
+
     public bool IsMuted { get => muted; set { if (Set(ref muted, value)) ApplyVolume(); } }
 
     public void Play(Playable item, bool live, VideoHost host, double fromSeconds = 0)
     {
+        // Speed and timing belong to what you are watching, so only the next episode keeps them.
+        if (live || Current is not Episode old || item is not Episode next || old.SeriesId != next.SeriesId)
+        {
+            Speed = 1;
+            SubtitleDelay = AudioDelay = 0;
+            Picture = PictureSize.Fit;
+        }
+        if (Host != host)
+        {
+            if (Host is not null) Host.SizeChanged -= OnResized;
+            host.SizeChanged += OnResized;
+        }
         Current = item;
         IsLive = live;
         Host = host;
@@ -96,6 +136,8 @@ public sealed class Player : Observable
         Raise(nameof(Current), nameof(IsLive));
         Open("Opening");
     }
+
+    private void OnResized(object sender, System.Windows.SizeChangedEventArgs e) { if (Picture == PictureSize.Fill) ApplyPicture(); }
 
     public void Retry()
     {
@@ -126,6 +168,7 @@ public sealed class Player : Observable
         seconds = Math.Clamp(seconds, 0, Math.Max(0, Duration - 1));
         Position = seconds;
         seekedAt = DateTime.UtcNow;
+        measured = default;
         commands.Add(() => { if (mp is not null) mp.Time = (long)(seconds * 1000); });
     }
     private DateTime seekedAt;
@@ -138,6 +181,31 @@ public sealed class Player : Observable
 
     public void SetAudioTrack(int id) => commands.Add(() => mp?.SetAudioTrack(id));
     public void SetSubtitle(int id) => commands.Add(() => mp?.SetSpu(id));
+
+    public void AddSubtitleFile(string path) =>
+        commands.Add(() => mp?.AddSlave(MediaSlaveType.Subtitle, new Uri(path).AbsoluteUri, true));
+
+    /// <summary>Facts about the stream, to find out why something plays badly.</summary>
+    public string Describe()
+    {
+        if (mp is null || !ShowPicture) return "Nothing is playing.";
+        var lines = new List<string>();
+        uint width = 0, height = 0;
+        if (mp.Size(0, ref width, ref height)) lines.Add($"Picture: {width} x {height}" + (mp.Fps > 0 ? $", {mp.Fps:0.##} frames a second" : ""));
+        using var media = mp.Media;
+        if (media is not null)
+        {
+            foreach (var track in media.Tracks.Where(t => t.TrackType is TrackType.Video or TrackType.Audio).DistinctBy(t => t.TrackType))
+                lines.Add($"{(track.TrackType == TrackType.Video ? "Video" : "Sound")} format: {Code(track.Codec)}");
+            var stats = media.Statistics;
+            lines.Add($"Frames shown: {stats.DisplayedPictures:N0}, dropped: {stats.LostPictures:N0}");
+            lines.Add($"Arriving at: {stats.InputBitrate * 8:0.0} Mbit/s");
+        }
+        lines.Add(FormattableString.Invariant($"Speed: set to {Speed:0.##}x, really {(RealSpeed > 0 ? RealSpeed.ToString("0.00", System.Globalization.CultureInfo.InvariantCulture) + "x" : "measuring")}"));
+        return string.Join("\n", lines);
+
+        static string Code(uint codec) => new string([.. BitConverter.GetBytes(codec).Select(b => b is >= 32 and < 127 ? (char)b : ' ')]).Trim();
+    }
 
     /// <summary>Stops playback before the window goes away. VLC may hang on a dead stream, so this gives up after a while.</summary>
     public async Task CloseAsync()
@@ -162,6 +230,9 @@ public sealed class Player : Observable
             return;
         }
         var window = host.Handle;
+        var live = IsLive;
+        measured = default;
+        RealSpeed = 0;
         commands.Add(() =>
         {
             if (id != Volatile.Read(ref request) || mp is null || vlc is null) return;
@@ -170,7 +241,8 @@ public sealed class Player : Observable
             // Set before the sound starts as well, so a muted channel doesn't blurt out first.
             mp.Volume = Level;
             using var media = new Media(vlc, item.Url, FromType.FromLocation);
-            media.AddOption(":network-caching=1500");
+            // Films may wait a little longer at the start, so a slow server doesn't make them stutter.
+            media.AddOption(live ? ":network-caching=1500" : ":network-caching=4000");
             if (start > 0) media.AddOption(FormattableString.Invariant($":start-time={start:0.0}"));
             if (item.UserAgent is { } agent) media.AddOption(":http-user-agent=" + agent);
             if (item.Referrer is { } referrer) media.AddOption(":http-referrer=" + referrer);
@@ -185,12 +257,13 @@ public sealed class Player : Observable
             LibVLCSharp.Shared.Core.Initialize();
             vlc = new LibVLC("--no-video-title-show", "--quiet");
             vlc.SetUserAgent("PurreIPTV", "PurreIPTV/0.2");
-            mp = new MediaPlayer(vlc) { EnableMouseInput = false, EnableKeyInput = false };
+            mp = new MediaPlayer(vlc) { EnableMouseInput = false, EnableKeyInput = false, EnableHardwareDecoding = true };
             mp.Playing += (_, _) => OnUi(() =>
             {
                 playingSince = DateTime.UtcNow;
                 State = PlayState.Playing;
                 ApplyVolume();
+                ApplyPicture();
             });
             mp.EncounteredError += (_, _) => OnUi(Broken);
             mp.EndReached += (_, _) => OnUi(() =>
@@ -241,6 +314,29 @@ public sealed class Player : Observable
         if (DateTime.UtcNow - seekedAt < TimeSpan.FromMilliseconds(700)) return;
         if (mp.Length > 0) Duration = mp.Length / 1000.0;
         if (mp.Time > 0) Position = mp.Time / 1000.0;
+        if (State != PlayState.Playing) measured = default;
+        else if (measured.At == default) measured = (DateTime.UtcNow, Position);
+        else if ((DateTime.UtcNow - measured.At).TotalSeconds is >= 4 and var passed)
+        {
+            RealSpeed = (Position - measured.Position) / passed;
+            measured = (DateTime.UtcNow, Position);
+        }
+    }
+
+    private void ApplyPicture()
+    {
+        if (commands.IsAddingCompleted) return;
+        var (rate, size, text, sound) = (IsLive ? 1 : Speed, Picture, SubtitleDelay, AudioDelay);
+        var shape = Host is { ActualWidth: > 0, ActualHeight: > 0 } h ? $"{(int)h.ActualWidth}:{(int)h.ActualHeight}" : null;
+        commands.Add(() =>
+        {
+            if (mp is null) return;
+            mp.SetRate((float)rate);
+            mp.AspectRatio = size switch { PictureSize.Wide => "16:9", PictureSize.Classic => "4:3", _ => null };
+            mp.CropGeometry = size == PictureSize.Fill ? shape : null;
+            mp.SetSpuDelay((long)(text * 1_000_000));
+            mp.SetAudioDelay((long)(sound * 1_000_000));
+        });
     }
 
     private void ApplyVolume()
@@ -250,7 +346,7 @@ public sealed class Player : Observable
 
     private int Level => muted ? 0 : volume;
 
-    private static string Clock(double seconds)
+    public static string Clock(double seconds)
     {
         var time = TimeSpan.FromSeconds(Math.Max(0, seconds));
         return time.TotalHours >= 1 ? $"{(int)time.TotalHours}:{time:mm\\:ss}" : $"{time:m\\:ss}";

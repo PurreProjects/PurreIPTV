@@ -48,7 +48,11 @@ public sealed class MainModel : Observable
     public Player Player { get; }
     public WatchModel Watch { get; }
     public LiveModel Live { get; }
+    /// <summary>Everything in the playlist.</summary>
     public Library Library { get; private set; } = Library.Empty;
+    /// <summary>The part in the languages you chose. The lists and searches use this.</summary>
+    public Library Shown { get; private set; } = Library.Empty;
+    public string LanguageLabel { get; private set; } = "";
 
     public Screen Screen
     {
@@ -182,9 +186,45 @@ public sealed class MainModel : Observable
         Notice = library.Missing.Count == 0 ? ""
             : $"Your provider didn't send its {string.Join(" or ", library.Missing)}. Open the menu and choose Update playlist now to try again.";
         Raise(nameof(HasLibrary));
+        Filter();
         Watch.Load();
         Live.Load();
         if (Screen is Screen.Setup or Screen.Opening) Screen = library.Films.Count + library.Series.Count > 0 ? Screen.Watch : Screen.Live;
+    }
+
+    private void Filter()
+    {
+        bool Has(Library l) => l.Channels.Any(c => c.Language.Length > 0) || l.Films.Concat(l.Series).Any(t => t.Language.Length > 0);
+        var wanted = State.Languages;
+        var part = wanted.Count == 0 ? Library : Library with
+        {
+            Channels = Library.Channels.Where(c => wanted.Contains(c.Language)).ToList(),
+            Films = Library.Films.Where(t => wanted.Contains(t.Language)).ToList(),
+            Series = Library.Series.Where(t => wanted.Contains(t.Language)).ToList(),
+        };
+        // A playlist without anything in your languages should not look empty.
+        Shown = part.IsEmpty ? Library : part;
+        var names = wanted.Where(l => l.Length > 0).OrderBy(Languages.Rank).ThenBy(l => l).ToList();
+        LanguageLabel = !Has(Library) ? "" : Shown == Library && wanted.Count == 0 || part.IsEmpty ? "All languages"
+            : names.Count is 1 or 2 ? string.Join(", ", names) : names.Count == 0 ? "Not marked" : $"{names.Count} languages";
+        Raise(nameof(LanguageLabel));
+    }
+
+    /// <summary>The languages in the playlist and how much there is in each, your own first.</summary>
+    public IReadOnlyList<(string Language, int Count)> LanguageCounts() =>
+        Library.Channels.Select(c => c.Language).Concat(Library.Films.Concat(Library.Series).Select(t => t.Language))
+            .CountBy(l => l).OrderBy(x => x.Key.Length == 0).ThenBy(x => Languages.Rank(x.Key)).ThenByDescending(x => x.Value)
+            .Select(x => (x.Key, x.Value)).ToList();
+
+    /// <summary>Turns one language on or off. Null shows everything.</summary>
+    public void ToggleLanguage(string? language)
+    {
+        if (language is null) State.Languages.Clear();
+        else if (!State.Languages.Remove(language)) State.Languages.Add(language);
+        Save();
+        Filter();
+        Watch.Reload();
+        Live.Load();
     }
 
     public void Save()
