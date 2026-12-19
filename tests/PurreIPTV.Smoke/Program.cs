@@ -1,0 +1,196 @@
+using System.Diagnostics;
+using System.Drawing;
+using System.Drawing.Imaging;
+using System.IO;
+using System.Windows.Automation;
+
+namespace PurreIPTV.Smoke;
+
+/// <summary>Uses the finished app the way a person would. Arguments: the program, and a folder for screenshots.</summary>
+internal static class Program
+{
+    private static AutomationElement window = null!;
+    private static string shots = "";
+
+    private static int Main(string[] args)
+    {
+        shots = Path.GetFullPath(args[1]);
+        Directory.CreateDirectory(shots);
+        var data = Directory.CreateTempSubdirectory("purreiptv").FullName;
+        using var server = new TestServer();
+        Process? app = null;
+        try
+        {
+            app = Start(args[0], data);
+            Shot("1-setup");
+            ((ValuePattern)Find("Playlist link or file").GetCurrentPattern(ValuePattern.Pattern)).SetValue(TestServer.Link);
+            Click("Add playlist");
+
+            Step("The films side opens");
+            Find("Home", 20);
+            Thread.Sleep(2500);
+            Shot("2-films");
+
+            Step("A film has details and can go on my list");
+            Click("Harbour Lights");
+            Click("Add to my list");
+            Find("Remove from my list");
+            Thread.Sleep(800);
+            Shot("3-film-details");
+            Click("Close details");
+
+            Step("Search finds a series, and an episode plays");
+            ((ValuePattern)Find("Search titles").GetCurrentPattern(ValuePattern.Pattern)).SetValue("carou");
+            Click("Carousel");
+            Thread.Sleep(800);
+            Shot("4-series-details");
+            Click("Episode 2");
+            WaitForVideo();
+            Find("Next episode");
+            Shot("5-player");
+
+            Step("Jumping ahead works");
+            ((RangeValuePattern)Find("Position").GetCurrentPattern(RangeValuePattern.Pattern)).SetValue(30);
+            Thread.Sleep(4000);
+            WaitForVideo();
+            var at = ((RangeValuePattern)Find("Position").GetCurrentPattern(RangeValuePattern.Pattern)).Current.Value;
+            Check(at is > 30 and < 45, $"the position after jumping to 30 is {at:0.0}");
+
+            Step("Full screen hides the controls and comes back");
+            Click("Full screen");
+            Thread.Sleep(4500);
+            WaitForVideo();
+            Shot("6-full-screen");
+            Keys("{ESC}");
+            Thread.Sleep(800);
+            Click("Back");
+
+            Step("The episode is under Continue watching");
+            ((ValuePattern)Find("Search titles").GetCurrentPattern(ValuePattern.Pattern)).SetValue("");
+            Find("Continue Carousel");
+            Find("Continue S1 E2");
+            Thread.Sleep(800);
+            Shot("7-continue-watching");
+
+            Step("Live TV plays, and changing channel works");
+            Select("Live TV");
+            WaitForVideo();
+            Select("Arena One");
+            Thread.Sleep(1500);
+            WaitForVideo();
+            Click("Add favourite");
+            Shot("8-live");
+
+            Step("A dead channel ends with a clear message");
+            Select("Off Air");
+            Find("Try again", 40);
+            Shot("9-dead-channel");
+
+            Step("Closing is quick, and no password is saved in plain text");
+            ((WindowPattern)window.GetCurrentPattern(WindowPattern.Pattern)).Close();
+            Check(app.WaitForExit(10000), "the app closes within ten seconds");
+            Check(app.ExitCode == 0, $"the exit code is {app.ExitCode}");
+            foreach (var file in Directory.GetFiles(data))
+                Check(!File.ReadAllText(file).Contains(TestServer.Password), $"{Path.GetFileName(file)} holds no password");
+
+            Step("The next start remembers the playlist");
+            app = Start(args[0], data);
+            Find("Continue Carousel", 20);
+            Console.WriteLine("Everything passed.");
+            return 0;
+        }
+        catch (Exception e)
+        {
+            Console.WriteLine("FAILED: " + e);
+            try { Shot("failed"); } catch (Exception shot) { Console.WriteLine(shot.Message); }
+            return 1;
+        }
+        finally
+        {
+            if (app is { HasExited: false }) app.Kill();
+        }
+    }
+
+    private static Process Start(string program, string data)
+    {
+        var app = Process.Start(new ProcessStartInfo(Path.GetFullPath(program)) { Environment = { ["PURREIPTV_DATA"] = data }, RedirectStandardError = true })!;
+        app.ErrorDataReceived += (_, e) => { if (e.Data is not null) Console.WriteLine("  app: " + e.Data); };
+        app.BeginErrorReadLine();
+        for (var i = 0; i < 100; i++)
+        {
+            if (app.HasExited) throw new Exception($"The app stopped with code {app.ExitCode}.");
+            app.Refresh();
+            if (app.MainWindowHandle != IntPtr.Zero)
+            {
+                window = AutomationElement.FromHandle(app.MainWindowHandle);
+                Thread.Sleep(1500);
+                return app;
+            }
+            Thread.Sleep(200);
+        }
+        throw new Exception("No window appeared.");
+    }
+
+    private static void Step(string text) => Console.WriteLine("- " + text);
+
+    private static void Check(bool ok, string what)
+    {
+        if (!ok) throw new Exception("Not true: " + what);
+    }
+
+    private static AutomationElement Find(string name, int seconds = 10)
+    {
+        var condition = new AndCondition(new PropertyCondition(AutomationElement.NameProperty, name),
+            new PropertyCondition(AutomationElement.IsOffscreenProperty, false),
+            new NotCondition(new PropertyCondition(AutomationElement.ControlTypeProperty, ControlType.Text)));
+        for (var until = DateTime.UtcNow.AddSeconds(seconds); DateTime.UtcNow < until; Thread.Sleep(200))
+            if (window.FindFirst(TreeScope.Descendants, condition) is { } found) return found;
+        throw new Exception($"\"{name}\" did not appear.");
+    }
+
+    private static void Click(string name) => ((InvokePattern)Find(name).GetCurrentPattern(InvokePattern.Pattern)).Invoke();
+
+    private static void Select(string name)
+    {
+        ((SelectionItemPattern)Find(name).GetCurrentPattern(SelectionItemPattern.Pattern)).Select();
+        // Selecting a radio button through automation does not click it, so press it as well.
+        if (Find(name).Current.ControlType == ControlType.RadioButton) { Find(name).SetFocus(); Keys(" "); }
+    }
+
+    private static void Keys(string keys) => System.Windows.Forms.SendKeys.SendWait(keys);
+
+    private static Bitmap Capture()
+    {
+        var area = window.Current.BoundingRectangle;
+        var picture = new Bitmap((int)area.Width, (int)area.Height);
+        using var g = Graphics.FromImage(picture);
+        g.CopyFromScreen((int)area.X, (int)area.Y, 0, 0, picture.Size);
+        return picture;
+    }
+
+    private static void Shot(string name)
+    {
+        using var picture = Capture();
+        picture.Save(Path.Combine(shots, name + ".png"), ImageFormat.Png);
+    }
+
+    /// <summary>Waits until the blue field of the test video is really on the screen.</summary>
+    private static void WaitForVideo()
+    {
+        for (var i = 0; i < 60; i++)
+        {
+            using var picture = Capture();
+            int blue = 0, all = 0;
+            for (var y = 0; y < picture.Height; y += 8)
+                for (var x = 0; x < picture.Width; x += 8)
+                {
+                    var c = picture.GetPixel(x, y);
+                    all++;
+                    if (Math.Abs(c.R - 40) < 25 && Math.Abs(c.G - 110) < 25 && Math.Abs(c.B - 200) < 25) blue++;
+                }
+            if (blue > all / 6) return;
+            Thread.Sleep(250);
+        }
+        throw new Exception("No moving picture appeared.");
+    }
+}

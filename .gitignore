@@ -1,0 +1,9 @@
+bin/
+obj/
+.vs/
+*.user
+publish/
+TestResults/
+# Playlists usually contain a username and password. Keep them out of git.
+*.m3u
+*.m3u8
