@@ -106,7 +106,7 @@ public class XtreamTests
     public async Task Explains_what_is_wrong(string login, string expected)
     {
         var error = await Assert.ThrowsAsync<PlaylistException>(() => Load(new Panel { Login = login }));
-        Assert.True(error.Message.Contains(expected));
+        Assert.Contains(expected, error.Message);
         Assert.DoesNotContain("p+1", error.Message);
     }
 
