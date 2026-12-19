@@ -10,21 +10,28 @@
               Visibility="{Binding Player.HasFailed, Converter={x:Static s:VisibleWhen.Instance}}" />
     </StackPanel>
 
+    <Popup x:Name="TimeTip" AllowsTransparency="True" Placement="Relative" PlacementTarget="{Binding ElementName=Seek}" VerticalOffset="-36" IsHitTestVisible="False">
+      <Border Background="White" CornerRadius="6" Padding="8,4"><TextBlock x:Name="TimeTipText" Foreground="{StaticResource Plum}" FontSize="14" FontWeight="Bold" /></Border>
+    </Popup>
     <StackPanel x:Name="Bar" Grid.Row="1" Background="{StaticResource Plum}">
+      <DockPanel x:Name="Info" Margin="30,14,30,0" Visibility="Collapsed">
+        <Button DockPanel.Dock="Right" Style="{StaticResource Round}" VerticalAlignment="Top" Content="&#xE711;" FontSize="14" Click="OnInfoClose" AutomationProperties.Name="Close stream info" />
+        <TextBlock x:Name="InfoText" FontSize="14" LineHeight="21" AutomationProperties.AutomationId="StreamInfo" />
+      </DockPanel>
       <DockPanel Margin="30,12,30,0">
         <TextBlock Width="64" VerticalAlignment="Center" Text="{Binding Player.PositionText}" />
         <TextBlock DockPanel.Dock="Right" Width="64" TextAlignment="Right" VerticalAlignment="Center" Text="{Binding Player.DurationText}" />
         <Slider x:Name="Seek" Maximum="{Binding Player.Duration}" SmallChange="10" LargeChange="60" ValueChanged="OnSeek" AutomationProperties.Name="Position"
-                Thumb.DragStarted="OnDragStart" Thumb.DragCompleted="OnDragEnd" />
+                Thumb.DragStarted="OnDragStart" Thumb.DragCompleted="OnDragEnd" MouseMove="OnSeekHover" MouseLeave="OnSeekLeave" />
       </DockPanel>
       <DockPanel Margin="30,6,30,18">
         <Button Style="{StaticResource Round}" Content="&#xE72B;" Click="OnBack" AutomationProperties.Name="Back" ToolTip="Back (Esc)" />
         <StackPanel Orientation="Horizontal" DockPanel.Dock="Right">
-          <Button Style="{StaticResource Flat}" Content="Audio and subtitles" Click="OnTracks" x:Name="Tracks" />
-          <Button Style="{StaticResource Round}" Margin="10,0,6,0" Click="OnMute" AutomationProperties.Name="Mute" ToolTip="Mute (M)">
-            <TextBlock><TextBlock.Style><Style TargetType="TextBlock"><Setter Property="Text" Value="&#xE767;" />
-              <Style.Triggers><DataTrigger Binding="{Binding Player.IsMuted}" Value="True"><Setter Property="Text" Value="&#xE74F;" /></DataTrigger></Style.Triggers></Style></TextBlock.Style></TextBlock>
-          </Button>
+          <Button x:Name="Episodes" Style="{StaticResource Flat}" Content="Episodes" Padding="16,0" Click="OnEpisodes" Visibility="{Binding Watch.HasSeason, Converter={x:Static s:VisibleWhen.Instance}}" />
+          <Button x:Name="Speed" Style="{StaticResource Flat}" Content="{Binding Player.SpeedText}" Padding="0" Width="62" Margin="10,0,0,0" Click="OnSpeed" AutomationProperties.Name="Speed" ToolTip="Speed (, and .)" />
+          <Button x:Name="Tracks" Style="{StaticResource Round}" Content="&#xE7F0;" Margin="10,0,0,0" Click="OnTracks" AutomationProperties.Name="Audio and subtitles" ToolTip="Audio and subtitles" />
+          <Button x:Name="More" Style="{StaticResource Round}" Content="&#xE712;" Margin="10,0,0,0" Click="OnMore" AutomationProperties.Name="More player settings" ToolTip="Picture and timing" />
+          <Button Style="{StaticResource Sound}" Margin="10,0,6,0" Click="OnMute" />
           <Slider Width="110" VerticalAlignment="Center" Maximum="100" Value="{Binding Player.Volume}" AutomationProperties.Name="Volume" />
           <Button Style="{StaticResource Round}" Margin="10,0,0,0" Content="&#xE740;" Click="OnFullScreen" AutomationProperties.Name="Full screen" ToolTip="Full screen (F)" />
         </StackPanel>

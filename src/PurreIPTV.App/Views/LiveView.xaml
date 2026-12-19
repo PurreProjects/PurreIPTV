@@ -102,10 +102,7 @@
       <DockPanel x:Name="Bar" Grid.Row="1" Margin="0,16,0,0" LastChildFill="True" Visibility="{Binding Live.HasCurrent, Converter={x:Static s:VisibleWhen.Instance}}">
         <Button DockPanel.Dock="Right" Style="{StaticResource Round}" Background="{StaticResource TealButton}" Margin="10,0,0,0" Content="&#xE740;" Click="OnFullScreen" AutomationProperties.Name="Full screen" ToolTip="Full screen (F)" />
         <Slider DockPanel.Dock="Right" Width="110" VerticalAlignment="Center" Maximum="100" Value="{Binding Player.Volume}" AutomationProperties.Name="Volume" />
-        <Button DockPanel.Dock="Right" Style="{StaticResource Round}" Background="{StaticResource TealButton}" Margin="10,0,6,0" Click="OnMute" AutomationProperties.Name="Mute" ToolTip="Mute (M)">
-          <TextBlock><TextBlock.Style><Style TargetType="TextBlock"><Setter Property="Text" Value="&#xE767;" />
-            <Style.Triggers><DataTrigger Binding="{Binding Player.IsMuted}" Value="True"><Setter Property="Text" Value="&#xE74F;" /></DataTrigger></Style.Triggers></Style></TextBlock.Style></TextBlock>
-        </Button>
+        <Button DockPanel.Dock="Right" Style="{StaticResource Sound}" Background="{StaticResource TealButton}" Margin="10,0,6,0" Click="OnMute" />
         <Button DockPanel.Dock="Right" Style="{StaticResource Flat}" Background="{StaticResource TealButton}" Content="{Binding Live.FavouriteLabel}" Click="OnFavourite" />
         <StackPanel VerticalAlignment="Center" Margin="0,0,20,0">
           <TextBlock Foreground="{StaticResource PeachText}" FontWeight="SemiBold" TextTrimming="CharacterEllipsis" Text="{Binding Live.Current.Group}" />

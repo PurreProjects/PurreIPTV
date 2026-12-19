@@ -13,12 +13,13 @@ Windows may warn about an unknown publisher, because the app isn't signed. Windo
 
 ## What it does
 
-- Loads an M3U from a link or a file, and updates it when it is more than 12 hours old.
+- Loads an M3U from a link or a file, remembers it, and updates it in the background when it is more than 12 hours old.
 - When the link has a login in it (`get.php?username=...`), uses the provider's Xtream player interface, which also gives posters, descriptions and episodes. Many providers answer M3U downloads with error 884, and this is the way that works with them.
 - Sorts everything into live TV, films and series, and groups episodes into seasons.
 - Films and series: search, my list, continue watching, and the next episode starts by itself.
-- Live TV: groups, search, favourites, and it reconnects when a stream drops.
-- Player: full screen, jumping, volume, audio tracks and subtitles.
+- Languages: shows Swedish, English and unmarked content to begin with, Swedish first. The button at the top right changes it.
+- Live TV: groups, search, favourites, and it reconnects when a stream drops. The picture beside the list is silent until you turn the sound on or go full screen.
+- Player: speed, picture size, audio tracks, subtitles from the stream or a file, subtitle and sound timing, an episode list, and stream info for finding out why something plays badly. Click to pause, double-click for full screen, wheel for volume.
 
 Not in this version: a TV guide, and looking up posters and descriptions online. They come from your provider when it has them.
 
@@ -29,7 +30,10 @@ Not in this version: a TV guide, and looking up posters and descriptions online.
 | Space | Pause a film |
 | Left, Right | Jump 10 seconds |
 | Up, Down | Volume |
-| M | Mute |
+| M | Sound on or off |
+| , and . | Slower, faster |
+| Home | From the beginning |
+| I | Stream info |
 | Page Up, Page Down | Previous or next channel |
 
 ## Your data
@@ -52,7 +56,7 @@ dotnet test tests/PurreIPTV.Core.Tests
 | `tests/PurreIPTV.Core.Tests` | Tests for the playlist code |
 | `tests/PurreIPTV.Smoke` | Starts the real app and uses it, with a pretend provider |
 
-How M3U streams are sorted is in `LibraryBuilder.Classify`. The Xtream interface is in `Xtream.cs`.
+How languages are recognised is in `Languages.cs`. How M3U streams are sorted is in `LibraryBuilder.Classify`. The Xtream interface is in `Xtream.cs`.
 
 ## Parts by others
 

@@ -6,7 +6,7 @@ using PurreIPTV.Core;
 
 namespace PurreIPTV.App.ViewModels;
 
-public enum Screen { Setup, Watch, Live, Player }
+public enum Screen { Setup, Opening, Watch, Live, Player }
 
 public sealed class MainModel : Observable
 {
@@ -18,7 +18,7 @@ public sealed class MainModel : Observable
     private readonly UserStateStore store;
     private Screen screen = Screen.Setup;
     private string source = "", setupError = "", notice = "";
-    private bool busy;
+    private bool busy, filmMuted;
     private CancellationTokenSource? loading;
 
     public MainModel(string folder)
@@ -48,19 +48,30 @@ public sealed class MainModel : Observable
     public Player Player { get; }
     public WatchModel Watch { get; }
     public LiveModel Live { get; }
+    /// <summary>Everything in the playlist.</summary>
     public Library Library { get; private set; } = Library.Empty;
+    /// <summary>The part in the languages you chose. The lists and searches use this.</summary>
+    public Library Shown { get; private set; } = Library.Empty;
+    public string LanguageLabel { get; private set; } = "";
 
     public Screen Screen
     {
         get => screen;
         set
         {
+            var before = screen;
             if (!Set(ref screen, value)) return;
-            Raise(nameof(IsSetup), nameof(IsWatch), nameof(IsLive), nameof(IsPlayer), nameof(ShowHeader));
+            // The live picture beside the channel list starts silent. Films keep their own setting.
+            if (before == Screen.Player) filmMuted = Player.IsMuted;
+            if (value == Screen.Live) Player.IsMuted = true;
+            if (value == Screen.Player) Player.IsMuted = filmMuted;
+            Raise(nameof(IsSetup), nameof(IsOpening), nameof(IsWatch), nameof(IsLive), nameof(IsPlayer), nameof(ShowHeader));
         }
     }
 
     public bool IsSetup => Screen == Screen.Setup;
+    /// <summary>The saved playlist is being opened at the start.</summary>
+    public bool IsOpening => Screen == Screen.Opening;
     public bool IsWatch => Screen == Screen.Watch;
     public bool IsLive => Screen == Screen.Live;
     public bool IsPlayer => Screen == Screen.Player;
@@ -86,6 +97,7 @@ public sealed class MainModel : Observable
         }
         if (State.ProtectedSource is null || Secret.Unprotect(State.ProtectedSource) is not { } saved) return;
         Source = saved;
+        Screen = Screen.Opening;
 
         // Show the saved copy at once and fetch a newer one only when it is old.
         var cached = await ReadCacheAsync(saved);
@@ -124,6 +136,7 @@ public sealed class MainModel : Observable
         {
             Notice = HasLibrary ? "Your playlist wasn't updated. " + e.Message : "";
             SetupError = HasLibrary ? "" : e.Message;
+            if (Screen == Screen.Opening) Screen = Screen.Setup;
         }
         catch (OperationCanceledException) { Notice = ""; }
     }
@@ -142,7 +155,7 @@ public sealed class MainModel : Observable
             await Task.Run(() =>
             {
                 Directory.CreateDirectory(folder);
-                File.WriteAllBytes(CacheFile, Secret.Protect(content));
+                Secret.WriteFile(CacheFile, content);
             });
             return library;
         }
@@ -161,10 +174,10 @@ public sealed class MainModel : Observable
         try
         {
             return File.Exists(CacheFile)
-                ? await Task.Run(() => Secret.Unprotect(File.ReadAllBytes(CacheFile)) is { } data ? PlaylistLoader.Read(data, from) : null)
+                ? await Task.Run(() => Secret.ReadFile(CacheFile) is { } data ? PlaylistLoader.Read(data, from) : null)
                 : null;
         }
-        catch (Exception e) when (e is IOException or PlaylistException) { return null; }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException or PlaylistException or System.Text.Json.JsonException) { return null; }
     }
 
     private void Show(Library library)
@@ -173,9 +186,45 @@ public sealed class MainModel : Observable
         Notice = library.Missing.Count == 0 ? ""
             : $"Your provider didn't send its {string.Join(" or ", library.Missing)}. Open the menu and choose Update playlist now to try again.";
         Raise(nameof(HasLibrary));
+        Filter();
         Watch.Load();
         Live.Load();
-        if (Screen == Screen.Setup) Screen = library.Films.Count + library.Series.Count > 0 ? Screen.Watch : Screen.Live;
+        if (Screen is Screen.Setup or Screen.Opening) Screen = library.Films.Count + library.Series.Count > 0 ? Screen.Watch : Screen.Live;
+    }
+
+    private void Filter()
+    {
+        bool Has(Library l) => l.Channels.Any(c => c.Language.Length > 0) || l.Films.Concat(l.Series).Any(t => t.Language.Length > 0);
+        var wanted = State.Languages;
+        var part = wanted.Count == 0 ? Library : Library with
+        {
+            Channels = Library.Channels.Where(c => wanted.Contains(c.Language)).ToList(),
+            Films = Library.Films.Where(t => wanted.Contains(t.Language)).ToList(),
+            Series = Library.Series.Where(t => wanted.Contains(t.Language)).ToList(),
+        };
+        // A playlist without anything in your languages should not look empty.
+        Shown = part.IsEmpty ? Library : part;
+        var names = wanted.Where(l => l.Length > 0).OrderBy(Languages.Rank).ThenBy(l => l).ToList();
+        LanguageLabel = !Has(Library) ? "" : Shown == Library && wanted.Count == 0 || part.IsEmpty ? "All languages"
+            : names.Count is 1 or 2 ? string.Join(", ", names) : names.Count == 0 ? "Not marked" : $"{names.Count} languages";
+        Raise(nameof(LanguageLabel));
+    }
+
+    /// <summary>The languages in the playlist and how much there is in each, your own first.</summary>
+    public IReadOnlyList<(string Language, int Count)> LanguageCounts() =>
+        Library.Channels.Select(c => c.Language).Concat(Library.Films.Concat(Library.Series).Select(t => t.Language))
+            .CountBy(l => l).OrderBy(x => x.Key.Length == 0).ThenBy(x => Languages.Rank(x.Key)).ThenByDescending(x => x.Value)
+            .Select(x => (x.Key, x.Value)).ToList();
+
+    /// <summary>Turns one language on or off. Null shows everything.</summary>
+    public void ToggleLanguage(string? language)
+    {
+        if (language is null) State.Languages.Clear();
+        else if (!State.Languages.Remove(language)) State.Languages.Add(language);
+        Save();
+        Filter();
+        Watch.Reload();
+        Live.Load();
     }
 
     public void Save()

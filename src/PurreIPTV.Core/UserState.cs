@@ -14,6 +14,8 @@ public sealed class UserState
     public string? ProtectedSource { get; set; }
     public string? LastChannelId { get; set; }
     public int Volume { get; set; } = 80;
+    /// <summary>The languages shown in the lists. Empty means all of them.</summary>
+    public HashSet<string> Languages { get; set; } = [Core.Languages.Swedish, Core.Languages.English, Core.Languages.Unmarked];
     public HashSet<string> Favourites { get; set; } = [];
     public HashSet<string> MyList { get; set; } = [];
     public Dictionary<string, Progress> Progress { get; set; } = [];

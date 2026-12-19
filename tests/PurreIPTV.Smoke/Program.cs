@@ -47,7 +47,30 @@ internal static class Program
             Click("Episode 2");
             WaitForVideo();
             Find("Next episode");
+            Find("Mute");
             Shot("5-player");
+
+            Step("It plays at normal speed");
+            var normal = MeasureSpeed();
+            Check(normal is > 0.85 and < 1.15, $"the speed is {normal:0.00}");
+
+            Step("Speed, picture and stream info work");
+            Choose("Speed", "2x");
+            Thread.Sleep(1500);
+            var fast = MeasureSpeed();
+            Check(fast is > 1.6 and < 2.4, $"double speed is {fast:0.00}");
+            Choose("Speed", "Normal");
+            Choose("More player settings", "Fill the window");
+            Thread.Sleep(800);
+            Choose("More player settings", "Stream info");
+            Thread.Sleep(5000);
+            WaitForVideo();
+            var info = window.FindFirst(TreeScope.Descendants, new PropertyCondition(AutomationElement.AutomationIdProperty, "StreamInfo")).Current.Name;
+            Console.WriteLine("  " + info.Replace("\n", "\n  "));
+            Check(info.Contains("320 x 180"), "the stream info shows the picture size");
+            Shot("5b-player-tools");
+            Click("Close stream info");
+            Choose("More player settings", "Whole picture");
 
             Step("Jumping ahead works");
             ((RangeValuePattern)Find("Position").GetCurrentPattern(RangeValuePattern.Pattern)).SetValue(30);
@@ -75,16 +98,48 @@ internal static class Program
             Step("Live TV plays, and changing channel works");
             Select("Live TV");
             WaitForVideo();
+            Check(Find("Channels").FindFirst(TreeScope.Children, Condition.TrueCondition).Current.Name == "SE: Kanal Norr", "the Swedish channel comes first");
+
+            Step("Choosing a group clears an old search");
+            ((ValuePattern)Find("Search channels").GetCurrentPattern(ValuePattern.Pattern)).SetValue("no such channel");
+            Thread.Sleep(800);
+            Select("Sport");
+            Find("Arena One");
+            Select("All channels");
             Select("Arena One");
             Thread.Sleep(1500);
             WaitForVideo();
             Click("Add favourite");
             Shot("8-live");
 
+            Step("The live picture is silent beside the list and has sound in full screen");
+            Find("Turn on sound");
+            Click("Full screen");
+            Find("Mute", 2);
+            Thread.Sleep(500);
+            Keys("{ESC}");
+            Find("Turn on sound");
+            Click("Turn on sound");
+            Select("Arena Two");
+            Thread.Sleep(1500);
+            WaitForVideo();
+            Find("Mute");
+
             Step("A dead channel ends with a clear message");
+            Select("News");
             Select("Off Air");
             Find("Try again", 40);
             Shot("9-dead-channel");
+
+            Step("Other languages are hidden until you choose them");
+            Check(!Exists("DE | TV"), "the German group is hidden");
+            Click("Languages");
+            Thread.Sleep(700);
+            Shot("9b-languages");
+            Click(FindInMenu("German (2)"));
+            Find("DE | TV");
+            Keys("{ESC}");
+            Thread.Sleep(500);
 
             Step("Closing is quick, and no password is saved in plain text");
             ((WindowPattern)window.GetCurrentPattern(WindowPattern.Pattern)).Close();
@@ -93,9 +148,11 @@ internal static class Program
             foreach (var file in Directory.GetFiles(data))
                 Check(!File.ReadAllText(file).Contains(TestServer.Password), $"{Path.GetFileName(file)} holds no password");
 
-            Step("The next start remembers the playlist");
+            Step("The next start remembers the playlist, without asking or downloading again");
             app = Start(args[0], data);
+            Check(!Exists("Playlist link or file"), "the setup page stays away");
             Find("Continue Carousel", 20);
+            Check(server.Downloads == 1, $"the playlist was downloaded {server.Downloads} time(s)");
             app.Kill();
             app.WaitForExit();
 
@@ -186,6 +243,38 @@ internal static class Program
     }
 
     private static void Click(string name, int seconds = 10) => ((InvokePattern)Find(name, seconds).GetCurrentPattern(InvokePattern.Pattern)).Invoke();
+
+    private static void Click(AutomationElement element) => ((InvokePattern)element.GetCurrentPattern(InvokePattern.Pattern)).Invoke();
+
+    private static bool Exists(string name) => window.FindFirst(TreeScope.Descendants, new AndCondition(
+        new PropertyCondition(AutomationElement.NameProperty, name), new PropertyCondition(AutomationElement.IsOffscreenProperty, false))) is not null;
+
+    private static void Choose(string button, string item)
+    {
+        Click(button);
+        Click(FindInMenu(item));
+        Thread.Sleep(300);
+    }
+
+    /// <summary>Menus are small windows of their own, so they are found by the program they belong to.</summary>
+    private static AutomationElement FindInMenu(string name)
+    {
+        var mine = new PropertyCondition(AutomationElement.ProcessIdProperty, window.Current.ProcessId);
+        var item = new AndCondition(new PropertyCondition(AutomationElement.NameProperty, name), new PropertyCondition(AutomationElement.ControlTypeProperty, ControlType.MenuItem));
+        for (var i = 0; i < 40; i++, Thread.Sleep(150))
+            foreach (AutomationElement top in AutomationElement.RootElement.FindAll(TreeScope.Children, mine))
+                if (top.FindFirst(TreeScope.Descendants, item) is { } found) return found;
+        throw new Exception($"The menu has no \"{name}\".");
+    }
+
+    private static double MeasureSpeed()
+    {
+        double At() => ((RangeValuePattern)Find("Position").GetCurrentPattern(RangeValuePattern.Pattern)).Current.Value;
+        var (clock, from) = (Stopwatch.StartNew(), At());
+        Thread.Sleep(6000);
+        var to = At();
+        return (to - from) / clock.Elapsed.TotalSeconds;
+    }
 
     private static void Select(string name)
     {

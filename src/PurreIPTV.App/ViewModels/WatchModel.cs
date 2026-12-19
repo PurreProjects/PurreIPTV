@@ -125,6 +125,15 @@ public sealed class WatchModel(MainModel main) : Observable
     public string PlayingSubtitle => main.Player.Current is Episode e
         ? $"Season {e.Season}, episode {e.Number}" + (e.Name.Length > 0 ? $": {e.Name}" : "") : "";
     public bool HasNext => Following() is not null;
+    /// <summary>The episodes of the season that is playing.</summary>
+    public IReadOnlyList<Episode> Season => playing is not null && main.Player.Current is Episode now
+        ? playing.Episodes.Where(e => e.Season == now.Season).ToList() : [];
+    public bool HasSeason => Season.Count > 1;
+
+    public void PlayEpisode(Episode episode, VideoHost host)
+    {
+        if (playing is not null && episode.Id != main.Player.Current?.Id) Play(playing, host, episode);
+    }
 
     public void Load()
     {
@@ -133,10 +142,12 @@ public sealed class WatchModel(MainModel main) : Observable
         Rebuild();
     }
 
+    public void Reload() => Rebuild();
+
     private void Rebuild()
     {
         var list = new List<object>();
-        var (films, series) = (main.Library.Films, main.Library.Series);
+        var (films, series) = (main.Shown.Films, main.Shown.Series);
 
         if (Query.Trim() is { Length: > 0 } words)
         {
@@ -146,7 +157,9 @@ public sealed class WatchModel(MainModel main) : Observable
         }
         else if (films.Count + series.Count == 0)
         {
-            list.Add(new Note("Your playlist has no films or series. Your channels are under Live TV."));
+            list.Add(new Note(main.Library.Films.Count + main.Library.Series.Count > 0
+                ? "Nothing here in the languages you chose. Change them at the top right."
+                : "Your playlist has no films or series. Your channels are under Live TV."));
         }
         else if (Tab == WatchTab.MyList)
         {
@@ -173,7 +186,7 @@ public sealed class WatchModel(MainModel main) : Observable
         else
         {
             foreach (var group in (Tab == WatchTab.Films ? films : series).GroupBy(t => t.Group)) AddShelf(list, group.Key, group);
-            if (list.Count == 0) list.Add(new Note(Tab == WatchTab.Films ? "Your playlist has no films." : "Your playlist has no series."));
+            if (list.Count == 0) list.Add(new Note(Tab == WatchTab.Films ? "There are no films in these languages." : "There are no series in these languages."));
         }
         Sections = list;
     }
@@ -246,7 +259,7 @@ public sealed class WatchModel(MainModel main) : Observable
         Detail = null;
         main.Screen = Screen.Player;
         main.Player.Play(item, live: false, host, State.Progress.GetValueOrDefault(item.Id)?.Seconds ?? 0);
-        Raise(nameof(PlayingTitle), nameof(PlayingSubtitle), nameof(HasNext));
+        Raise(nameof(PlayingTitle), nameof(PlayingSubtitle), nameof(HasNext), nameof(HasSeason));
     }
 
     public void PlayNext(VideoHost host)
