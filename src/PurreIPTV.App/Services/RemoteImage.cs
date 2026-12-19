@@ -23,6 +23,7 @@ public static class RemoteImage
     private static readonly SemaphoreSlim Slots = new(6);
     private static readonly ConcurrentDictionary<string, BitmapSource?> Memory = new();
     private static readonly ConcurrentQueue<string> Order = new();
+    private static readonly Dictionary<string, Task<BitmapSource?>> Loading = [];
 
     public static HttpClient? Http { get; set; }
     public static string? Folder { get; set; }
@@ -52,11 +53,13 @@ public static class RemoteImage
             try
             {
                 if (GetUrl(border) != url) return;
-                // Several links, one on each line: the first that works is used.
-                foreach (var link in url.Split('\n'))
+                // The same picture is often wanted in two places at once. The second one waits for the first.
+                // This runs on the window's own thread, so nothing can come in between.
+                if (!Memory.TryGetValue(url, out picture))
                 {
-                    picture = await Task.Run(() => LoadAsync(link));
-                    if (picture is not null) break;
+                    if (!Loading.TryGetValue(url, out var task)) Loading[url] = task = Task.Run(() => LoadFirstAsync(url));
+                    picture = await task;
+                    Loading.Remove(url);
                 }
             }
             finally { Slots.Release(); }
@@ -64,6 +67,14 @@ public static class RemoteImage
         }
         if (picture is not null && GetUrl(border) == url)
             border.Background = new ImageBrush(picture) { Stretch = GetStretch(border) };
+    }
+
+    /// <summary>Several links, one on each line: the first that works is used.</summary>
+    private static async Task<BitmapSource?> LoadFirstAsync(string links)
+    {
+        foreach (var link in links.Split('\n'))
+            if (await LoadAsync(link) is { } picture) return picture;
+        return null;
     }
 
     private static void Remember(string url, BitmapSource? picture)
@@ -100,7 +111,10 @@ public static class RemoteImage
             if (file is not null)
             {
                 Directory.CreateDirectory(Folder!);
-                await File.WriteAllBytesAsync(file, data);
+                // Under another name first, so a half-written picture is never read.
+                var half = file + "." + Guid.NewGuid().ToString("N");
+                await File.WriteAllBytesAsync(half, data);
+                File.Move(half, file, overwrite: true);
             }
             return picture;
         }
