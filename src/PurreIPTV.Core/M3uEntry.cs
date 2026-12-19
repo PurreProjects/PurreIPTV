@@ -9,7 +9,10 @@ public sealed record M3uEntry(
     string TvgId = "",
     double DurationSeconds = -1,
     string? UserAgent = null,
-    string? Referrer = null);
+    string? Referrer = null,
+    string CatchupType = "",
+    string CatchupSource = "",
+    int CatchupDays = 0);
 
 public sealed record M3uPlaylist(
     IReadOnlyList<M3uEntry> Entries,

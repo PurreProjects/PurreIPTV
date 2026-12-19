@@ -3,14 +3,35 @@
              xmlns:c="clr-namespace:PurreIPTV.App.Controls" xmlns:s="clr-namespace:PurreIPTV.App.Services" xmlns:m="clr-namespace:PurreIPTV.App.ViewModels">
   <UserControl.Resources>
     <DataTemplate x:Key="PosterCard">
-      <Button Style="{StaticResource Bare}" Margin="0,0,14,0" Click="OnCard" AutomationProperties.Name="{Binding Name}" ToolTip="{Binding Name}">
+      <Button Style="{StaticResource Bare}" Margin="0,0,14,0" Click="OnCard" AutomationProperties.Name="{Binding Name}" ToolTip="{Binding Spoken}">
         <Grid Width="190" Height="285">
           <Border CornerRadius="8" Background="{Binding Name, Converter={x:Static s:CardColour.Instance}}">
             <TextBlock Margin="14" FontSize="25" FontWeight="ExtraBold" LineHeight="26" LineStackingStrategy="BlockLineHeight" TextWrapping="Wrap" TextTrimming="CharacterEllipsis"
                        Text="{Binding Name}" Foreground="{Binding Name, Converter={x:Static s:CardColour.Instance}, ConverterParameter=ink}" />
           </Border>
           <Border CornerRadius="8" s:RemoteImage.Url="{Binding Poster}" />
+          <Border HorizontalAlignment="Left" VerticalAlignment="Bottom" Margin="8" CornerRadius="5" Background="White" Padding="7,3"
+                  Visibility="{Binding Language, Converter={x:Static s:VisibleWhen.Instance}}">
+            <TextBlock FontSize="13" FontWeight="Bold" Foreground="{StaticResource Plum}" Text="{Binding Language}" />
+          </Border>
         </Grid>
+      </Button>
+    </DataTemplate>
+    <!-- In a wall of posters the name, language and group are written out, so copies can be told apart. -->
+    <DataTemplate x:Key="WallCard">
+      <Button Style="{StaticResource Bare}" Margin="0,0,14,26" Click="OnCard" AutomationProperties.Name="{Binding Name}" AutomationProperties.HelpText="{Binding LanguageLine}" ToolTip="{Binding Spoken}">
+        <StackPanel Width="190">
+          <Grid Height="285">
+            <Border CornerRadius="8" Background="{Binding Name, Converter={x:Static s:CardColour.Instance}}">
+              <TextBlock Margin="14" FontSize="25" FontWeight="ExtraBold" LineHeight="26" LineStackingStrategy="BlockLineHeight" TextWrapping="Wrap" TextTrimming="CharacterEllipsis"
+                         Text="{Binding Name}" Foreground="{Binding Name, Converter={x:Static s:CardColour.Instance}, ConverterParameter=ink}" />
+            </Border>
+            <Border CornerRadius="8" s:RemoteImage.Url="{Binding Poster}" />
+          </Grid>
+          <TextBlock Margin="0,9,0,0" FontWeight="SemiBold" TextTrimming="CharacterEllipsis" Text="{Binding Name}" />
+          <TextBlock Margin="0,2,0,0" FontSize="15" FontWeight="SemiBold" Foreground="{StaticResource Peach}" TextTrimming="CharacterEllipsis" Text="{Binding LanguageLine}" />
+          <TextBlock Margin="0,2,0,0" FontSize="14" Foreground="{StaticResource PeachText}" TextTrimming="CharacterEllipsis" Text="{Binding GroupLine}" />
+        </StackPanel>
       </Button>
     </DataTemplate>
     <DataTemplate x:Key="WideCard">
@@ -21,6 +42,10 @@
                        Text="{Binding Name}" Foreground="{Binding Name, Converter={x:Static s:CardColour.Instance}, ConverterParameter=ink}" />
           </Border>
           <Border CornerRadius="8" s:RemoteImage.Url="{Binding Poster}" />
+          <Border HorizontalAlignment="Right" VerticalAlignment="Top" Margin="10" CornerRadius="5" Background="White" Padding="7,3"
+                  Visibility="{Binding Language, Converter={x:Static s:VisibleWhen.Instance}}">
+            <TextBlock FontSize="13" FontWeight="Bold" Foreground="{StaticResource Plum}" Text="{Binding Language}" />
+          </Border>
           <Border VerticalAlignment="Bottom" CornerRadius="0,0,8,8" Background="#1F0E19" Padding="14,10,14,14">
             <StackPanel>
               <DockPanel>
@@ -55,7 +80,12 @@
           <Grid.ColumnDefinitions><ColumnDefinition /><ColumnDefinition Width="Auto" /></Grid.ColumnDefinitions>
           <StackPanel VerticalAlignment="Bottom" HorizontalAlignment="Left" MaxWidth="640" Margin="0,0,40,0">
             <TextBlock FontSize="64" FontWeight="ExtraBold" LineHeight="64" LineStackingStrategy="BlockLineHeight" TextWrapping="Wrap" TextTrimming="CharacterEllipsis" MaxHeight="192" Text="{Binding Card.Name}" />
-            <TextBlock Margin="0,14,0,22" FontWeight="Medium" Foreground="{StaticResource PeachText}" TextTrimming="CharacterEllipsis" Text="{Binding Card.Meta}" />
+            <StackPanel Orientation="Horizontal" Margin="0,14,0,22">
+              <Border CornerRadius="5" Background="White" Padding="8,3" Margin="0,0,12,0" VerticalAlignment="Center" Visibility="{Binding Card.Language, Converter={x:Static s:VisibleWhen.Instance}}">
+                <TextBlock FontSize="14" FontWeight="Bold" Foreground="{StaticResource Plum}" Text="{Binding Card.Language}" />
+              </Border>
+              <TextBlock FontWeight="Medium" Foreground="{StaticResource PeachText}" VerticalAlignment="Center" Text="{Binding Card.Meta}" />
+            </StackPanel>
             <StackPanel Orientation="Horizontal">
               <Button Style="{StaticResource Primary}" Height="52" Padding="26,0" Click="OnHeroPlay" AutomationProperties.Name="{Binding PlayLabel}">
                 <StackPanel Orientation="Horizontal">
@@ -81,6 +111,9 @@
                   Content="&#xE76C;" Click="OnForward" AutomationProperties.Name="Show more" />
           <Button DockPanel.Dock="Right" Style="{StaticResource Round}" Background="{StaticResource PlumRaised}" Width="40" Height="40" c:Ui.Corner="20" FontSize="14"
                   Content="&#xE76B;" Click="OnBack" AutomationProperties.Name="Show previous" />
+          <Button DockPanel.Dock="Right" Style="{StaticResource Round}" Background="Transparent" Width="40" Height="40" c:Ui.Corner="20" FontSize="14" Margin="0,0,8,0"
+                  Content="&#xE712;" Click="OnGroupMenu" AutomationProperties.Name="{Binding Name, StringFormat=Options for {0}}" ToolTip="Show all, move or hide"
+                  Visibility="{Binding Key, Converter={x:Static s:VisibleWhen.Instance}}" />
           <TextBlock FontSize="22" FontWeight="Bold" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" Text="{Binding Name}" />
         </DockPanel>
         <ItemsControl x:Name="Cards" ItemsSource="{Binding Cards}" ItemTemplate="{StaticResource PosterCard}" Focusable="False"
@@ -100,13 +133,31 @@
       </DataTemplate.Triggers>
     </DataTemplate>
 
+    <DataTemplate DataType="{x:Type m:CardRow}">
+      <ItemsControl ItemsSource="{Binding Cards}" ItemTemplate="{StaticResource WallCard}" Focusable="False" Margin="40,0,20,0">
+        <ItemsControl.ItemsPanel><ItemsPanelTemplate><StackPanel Orientation="Horizontal" /></ItemsPanelTemplate></ItemsControl.ItemsPanel>
+      </ItemsControl>
+    </DataTemplate>
+    <DataTemplate DataType="{x:Type m:Heading}">
+      <TextBlock Margin="40,14,40,14" FontSize="22" FontWeight="Bold" Text="{Binding Text}" />
+    </DataTemplate>
+    <DataTemplate DataType="{x:Type m:BrowseBar}">
+      <StackPanel Orientation="Horizontal" Margin="40,8,40,20">
+        <Button Style="{StaticResource Flat}" Background="{StaticResource PlumRaised}" Margin="0,0,10,0" Click="OnOnly" AutomationProperties.Name="Choose a group"
+                Content="{Binding Only}" />
+        <Button Style="{StaticResource Flat}" Background="{StaticResource PlumRaised}" Click="OnSort" AutomationProperties.Name="Sort"
+                Content="{Binding Sort}" />
+        <Button Style="{StaticResource Flat}" Background="Transparent" Margin="10,0,0,0" Click="OnEditGroups" Content="Edit groups" />
+      </StackPanel>
+    </DataTemplate>
+
     <DataTemplate DataType="{x:Type m:Note}">
       <TextBlock Margin="40,30" FontSize="20" TextWrapping="Wrap" Text="{Binding Text}" />
     </DataTemplate>
   </UserControl.Resources>
 
   <Grid>
-    <ItemsControl x:Name="Page" ItemsSource="{Binding Watch.Sections}" Focusable="False"
+    <ItemsControl x:Name="Page" ItemsSource="{Binding Watch.Sections}" Focusable="False" SizeChanged="OnPageSize"
                   VirtualizingPanel.IsVirtualizing="True" VirtualizingPanel.ScrollUnit="Pixel">
       <ItemsControl.ItemsPanel><ItemsPanelTemplate><VirtualizingStackPanel /></ItemsPanelTemplate></ItemsControl.ItemsPanel>
       <ItemsControl.Template>
@@ -123,26 +174,47 @@
           <Grid.ColumnDefinitions><ColumnDefinition Width="320" /><ColumnDefinition /></Grid.ColumnDefinitions>
           <Border CornerRadius="14,0,0,14" MinHeight="480" Background="{Binding Card.Name, Converter={x:Static s:CardColour.Instance}}" />
           <Border CornerRadius="14,0,0,14" s:RemoteImage.Url="{Binding Card.Poster}" />
-          <DockPanel Grid.Column="1" Margin="32">
-            <DockPanel DockPanel.Dock="Top">
-              <Button DockPanel.Dock="Right" Style="{StaticResource Round}" VerticalAlignment="Top" Margin="16,0,0,0" Content="&#xE711;" FontSize="14" Click="OnClose" AutomationProperties.Name="Close details" />
-              <TextBlock FontSize="42" FontWeight="ExtraBold" LineHeight="44" LineStackingStrategy="BlockLineHeight" TextWrapping="Wrap" Text="{Binding Card.Name}" />
-            </DockPanel>
-            <TextBlock DockPanel.Dock="Top" Margin="0,14,0,20" FontWeight="Medium" Foreground="{StaticResource PeachText}" TextWrapping="Wrap" Text="{Binding Meta}" />
-            <TextBlock DockPanel.Dock="Top" Margin="0,0,0,20" LineHeight="24" MaxHeight="120" TextWrapping="Wrap" TextTrimming="WordEllipsis" Text="{Binding Plot}" ToolTip="{Binding Plot}"
-                       Visibility="{Binding Plot, Converter={x:Static s:VisibleWhen.Instance}}" />
-            <WrapPanel DockPanel.Dock="Top">
-              <Button Style="{StaticResource Primary}" Height="50" Margin="0,0,12,0" Content="{Binding PlayLabel}" IsEnabled="{Binding CanPlay}" Click="OnDetailPlay" />
-              <Button Style="{StaticResource Flat}" Height="50" Content="{Binding MyListLabel}" Click="OnMyList" />
-            </WrapPanel>
-            <StackPanel DockPanel.Dock="Top" Margin="0,22,0,0" Visibility="{Binding Message, Converter={x:Static s:VisibleWhen.Instance}}">
-              <TextBlock TextWrapping="Wrap" Text="{Binding Message}" />
-              <Button Style="{StaticResource Flat}" HorizontalAlignment="Left" Margin="0,12,0,0" Content="Try again" Click="OnRetry"
-                      Visibility="{Binding CanRetry, Converter={x:Static s:VisibleWhen.Instance}}" />
-            </StackPanel>
-            <Grid Visibility="{Binding Card.Title.IsSeries, Converter={x:Static s:VisibleWhen.Instance}}" Margin="0,22,0,0">
-              <Grid.RowDefinitions><RowDefinition Height="Auto" /><RowDefinition /></Grid.RowDefinitions>
-              <ListBox x:Name="SeasonList" ItemsSource="{Binding Seasons}" SelectedItem="{Binding Season}" Background="Transparent" BorderThickness="0" Padding="0" Margin="0,0,0,10"
+          <ScrollViewer Grid.Column="1" VerticalScrollBarVisibility="Auto" MaxHeight="640" Padding="32,32,20,32" Focusable="False">
+            <StackPanel>
+              <DockPanel>
+                <Button DockPanel.Dock="Right" Style="{StaticResource Round}" VerticalAlignment="Top" Margin="16,0,0,0" Content="&#xE711;" FontSize="14" Click="OnClose" AutomationProperties.Name="Close details" />
+                <TextBlock FontSize="42" FontWeight="ExtraBold" LineHeight="44" LineStackingStrategy="BlockLineHeight" TextWrapping="Wrap" Text="{Binding Card.Name}" />
+              </DockPanel>
+              <Border CornerRadius="5" Background="White" Padding="8,3" Margin="0,14,0,0" HorizontalAlignment="Left">
+                <TextBlock FontSize="14" FontWeight="Bold" Foreground="{StaticResource Plum}" Text="{Binding Card.LanguageLine}" />
+              </Border>
+              <TextBlock Margin="0,12,0,18" FontWeight="Medium" Foreground="{StaticResource PeachText}" TextWrapping="Wrap" Text="{Binding Meta}" />
+              <TextBlock Margin="0,0,0,16" LineHeight="24" TextWrapping="Wrap" Text="{Binding Plot}" Visibility="{Binding Plot, Converter={x:Static s:VisibleWhen.Instance}}" />
+              <TextBlock Margin="0,0,0,18" LineHeight="22" FontSize="15" Foreground="{StaticResource PeachText}" TextWrapping="Wrap" Text="{Binding People}" Visibility="{Binding People, Converter={x:Static s:VisibleWhen.Instance}}" />
+              <WrapPanel>
+                <Button Style="{StaticResource Primary}" Height="50" Margin="0,0,12,10" Content="{Binding PlayLabel}" IsEnabled="{Binding CanPlay}" Click="OnDetailPlay" />
+                <Button Style="{StaticResource Flat}" Height="50" Margin="0,0,12,10" Content="{Binding MyListLabel}" Click="OnMyList" />
+                <Button Style="{StaticResource Flat}" Height="50" Margin="0,0,0,10" Content="Trailer" Click="OnTrailer" ToolTip="Opens YouTube in your browser" Visibility="{Binding HasTrailer, Converter={x:Static s:VisibleWhen.Instance}}" />
+              </WrapPanel>
+              <StackPanel Margin="0,12,0,0" Visibility="{Binding HasVersions, Converter={x:Static s:VisibleWhen.Instance}}">
+                <TextBlock Margin="0,0,0,8" FontSize="18" FontWeight="Bold" Text="Versions" />
+                <ItemsControl ItemsSource="{Binding Versions}" Focusable="False">
+                  <ItemsControl.ItemTemplate>
+                    <DataTemplate>
+                      <Button x:Name="Pick" Style="{StaticResource Flat}" Height="42" HorizontalContentAlignment="Left" Padding="14,0" Margin="0,0,6,6" Background="#55304A" Click="OnVersion" AutomationProperties.Name="{Binding Label}">
+                        <TextBlock TextTrimming="CharacterEllipsis" Text="{Binding Label}" />
+                      </Button>
+                      <DataTemplate.Triggers>
+                        <DataTrigger Binding="{Binding IsCurrent}" Value="True">
+                          <Setter TargetName="Pick" Property="Background" Value="White" /><Setter TargetName="Pick" Property="Foreground" Value="{StaticResource Plum}" />
+                        </DataTrigger>
+                      </DataTemplate.Triggers>
+                    </DataTemplate>
+                  </ItemsControl.ItemTemplate>
+                </ItemsControl>
+              </StackPanel>
+              <StackPanel Margin="0,16,0,0" Visibility="{Binding Message, Converter={x:Static s:VisibleWhen.Instance}}">
+                <TextBlock TextWrapping="Wrap" Text="{Binding Message}" />
+                <Button Style="{StaticResource Flat}" HorizontalAlignment="Left" Margin="0,12,0,0" Content="Try again" Click="OnRetry"
+                        Visibility="{Binding CanRetry, Converter={x:Static s:VisibleWhen.Instance}}" />
+              </StackPanel>
+              <StackPanel Margin="0,16,0,0" Visibility="{Binding Card.Title.IsSeries, Converter={x:Static s:VisibleWhen.Instance}}">
+                <ListBox x:Name="SeasonList" ItemsSource="{Binding Seasons}" SelectedItem="{Binding Season}" Background="Transparent" BorderThickness="0" Padding="0" Margin="0,0,0,10"
                        ScrollViewer.HorizontalScrollBarVisibility="Disabled" ScrollViewer.VerticalScrollBarVisibility="Auto" MaxHeight="132" AutomationProperties.Name="Seasons">
                 <ListBox.ItemsPanel><ItemsPanelTemplate><WrapPanel /></ItemsPanelTemplate></ListBox.ItemsPanel>
                 <ListBox.ItemContainerStyle>
@@ -166,14 +238,8 @@
                   </Style>
                 </ListBox.ItemContainerStyle>
               </ListBox>
-              <ItemsControl Grid.Row="1" ItemsSource="{Binding Episodes}" Focusable="False" MaxHeight="300" VirtualizingPanel.IsVirtualizing="True" VirtualizingPanel.ScrollUnit="Pixel">
-                <ItemsControl.ItemsPanel><ItemsPanelTemplate><VirtualizingStackPanel /></ItemsPanelTemplate></ItemsControl.ItemsPanel>
-                <ItemsControl.Template>
-                  <ControlTemplate TargetType="ItemsControl">
-                    <ScrollViewer CanContentScroll="True" VerticalScrollBarVisibility="Auto" Focusable="False"><ItemsPresenter /></ScrollViewer>
-                  </ControlTemplate>
-                </ItemsControl.Template>
-                <ItemsControl.ItemTemplate>
+                <ItemsControl ItemsSource="{Binding Episodes}" Focusable="False">
+                  <ItemsControl.ItemTemplate>
                   <DataTemplate>
                     <Button Style="{StaticResource Bare}" Margin="0,0,6,6" Click="OnEpisode" AutomationProperties.Name="{Binding Label}">
                       <Border CornerRadius="8" Background="#55304A" MinHeight="50" Padding="16,8">
@@ -187,9 +253,10 @@
                     </Button>
                   </DataTemplate>
                 </ItemsControl.ItemTemplate>
-              </ItemsControl>
-            </Grid>
-          </DockPanel>
+                </ItemsControl>
+              </StackPanel>
+            </StackPanel>
+          </ScrollViewer>
         </Grid>
       </Border>
     </Grid>

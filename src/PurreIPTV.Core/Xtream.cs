@@ -40,6 +40,11 @@ public sealed record XtreamLogin(string Server, string Username, string Password
         $"{Server}/player_api.php?username={Uri.EscapeDataString(Username)}&password={Uri.EscapeDataString(Password)}"
         + (action.Length > 0 ? "&action=" + action : "") + extra;
 
+    public string GuideLink => $"{Server}/xmltv.php?username={Uri.EscapeDataString(Username)}&password={Uri.EscapeDataString(Password)}";
+
+    public string Stream(string kind, string middle, string id, string ending) =>
+        $"{Server}/{kind}/{Uri.EscapeDataString(Username)}/{Uri.EscapeDataString(Password)}/{middle}/{Uri.EscapeDataString(id)}.{ending}";
+
     public string Stream(string kind, string id, string ending) =>
         $"{Server}/{kind}/{Uri.EscapeDataString(Username)}/{Uri.EscapeDataString(Password)}/{Uri.EscapeDataString(id)}.{ending}";
 }
@@ -115,7 +120,10 @@ public static partial class Xtream
             var url = login.Stream("live", id, login.LiveFormat);
             var key = LibraryBuilder.StableId("live", name, url);
             if (seen.Add(key)) channels.Add(new Channel(key, channels.Count + 1, name, group, url, Text(item, "stream_icon"), Text(item, "epg_channel_id"))
-                { Language = Languages.Of(group, name, Text(item, "epg_channel_id")) });
+                {
+                    Language = Languages.Of(group, name, Text(item, "epg_channel_id")), RemoteId = id,
+                    ArchiveDays = Text(item, "tv_archive") == "1" ? Math.Clamp(Number(Text(item, "tv_archive_duration")) ?? 1, 1, 30) : 0,
+                });
         }
 
         var films = new List<Title>();
@@ -128,7 +136,11 @@ public static partial class Xtream
             var parsed = TitleParser.Parse(name);
             var poster = Text(item, "stream_icon");
             films.Add(new Title(key, MediaKind.Film, parsed.Name, parsed.Year ?? Year(Text(item, "year")), group, poster,
-                new FilmStream(key, parsed.Name, url, poster), []) { RemoteId = id, Plot = Text(item, "plot"), Language = Languages.Of(group, name) });
+                new FilmStream(key, parsed.Name, url, poster), [])
+            {
+                RemoteId = id, Plot = Text(item, "plot"), Language = Languages.Of(group, name), Quality = Quality.Split(name).Label,
+                Rating = Rating(Text(item, "rating")), Genre = Text(item, "genre"), Added = Moment(Text(item, "added")),
+            });
         }
 
         var series = new List<Title>();
@@ -139,11 +151,16 @@ public static partial class Xtream
             if (!seen.Add(key)) continue;
             var parsed = TitleParser.Parse(name);
             var year = parsed.Year ?? Year(Text(item, "releaseDate")) ?? Year(Text(item, "release_date"));
-            series.Add(new Title(key, MediaKind.Series, parsed.Name, year, group, Text(item, "cover"), null, []) { RemoteId = id, Plot = Text(item, "plot"), Language = Languages.Of(group, name) });
+            series.Add(new Title(key, MediaKind.Series, parsed.Name, year, group, Text(item, "cover"), null, [])
+            {
+                RemoteId = id, Plot = Text(item, "plot"), Language = Languages.Of(group, name), Quality = Quality.Split(name).Label,
+                Rating = Rating(Text(item, "rating")), Genre = Text(item, "genre"), Cast = People(Text(item, "cast")), Director = People(Text(item, "director")),
+                Trailer = YouTubeId(Text(item, "youtube_trailer")) ?? "", Added = Moment(Text(item, "last_modified")),
+            });
         }
 
         var missing = Lists.Where(l => l.Name.Length > 0 && !root.TryGetProperty(l.Action, out _)).Select(l => l.Name).ToList();
-        return Library.Sorted(channels, films, series, null) with { Login = login, Missing = missing };
+        return Library.Sorted(channels, films, series, null) with { Login = login, Missing = missing, ServerZone = Zone(root), MaxStreams = Streams(root) };
     }
 
     /// <summary>Adds the description, and for a series its episodes, from the answer to a question about one title.</summary>
@@ -156,6 +173,13 @@ public static partial class Xtream
         {
             var plot = Text(info, "plot") is { Length: > 0 } p ? p : Text(info, "description");
             if (plot.Length > 0) title.Plot = plot;
+            if (Text(info, "genre") is { Length: > 0 } genre) title.Genre = genre;
+            if (Text(info, "cast") is { Length: > 0 } cast || (cast = Text(info, "actors")).Length > 0) title.Cast = People(cast);
+            if (Text(info, "director") is { Length: > 0 } director) title.Director = People(director);
+            if (Rating(Text(info, "rating")) is { } rating) title.Rating = rating;
+            if (Number(Text(info, "duration_secs")) is > 60 and var seconds) title.Minutes = seconds / 60;
+            if (YouTubeId(Text(info, "youtube_trailer")) is { } trailer) title.Trailer = trailer;
+            title.SoundLanguage = Sound(info);
         }
         if (!title.IsSeries || !root.TryGetProperty("episodes", out var seasons)) return;
 
@@ -172,6 +196,7 @@ public static partial class Xtream
                 if (parsed.Episode is not null) name = parsed.EpisodeName;
                 else if (parsed.Name.Equals(title.Name, StringComparison.OrdinalIgnoreCase)) name = "";
                 var key = LibraryBuilder.Hash("xtream episode\n" + id);
+                if (title.SoundLanguage.Length == 0 && item.ValueKind == JsonValueKind.Object && item.TryGetProperty("info", out var about)) title.SoundLanguage = Sound(about);
                 if (seen.Add(key)) episodes.Add(new Episode(key, title.Id, title.Name, season, number, name, login.Stream("series", id, EndingOf(item)), title.Poster));
             }
         title.Episodes = episodes.OrderBy(e => e.Season).ThenBy(e => e.Number).ToList();
@@ -216,6 +241,52 @@ public static partial class Xtream
             _ => "",
         };
     }
+
+    /// <summary>The answer about one channel. Titles arrive in base64.</summary>
+    public static IReadOnlyList<Programme> ReadProgrammes(byte[] answer)
+    {
+        using var document = TryParse(answer);
+        if (document is null || document.RootElement.ValueKind != JsonValueKind.Object || !document.RootElement.TryGetProperty("epg_listings", out var list)) return [];
+        var result = new List<Programme>();
+        foreach (var (_, item) in Children(list))
+            if (Moment(Text(item, "start_timestamp")) is { } start && Moment(Text(item, "stop_timestamp")) is { } stop && Decode(Text(item, "title")) is { Length: > 0 } title)
+                result.Add(new Programme(start, stop, title, Decode(Text(item, "description"))));
+        return result;
+    }
+
+    private static string Decode(string text)
+    {
+        var bytes = new byte[text.Length];
+        return Convert.TryFromBase64String(text, bytes, out var n) ? Encoding.UTF8.GetString(bytes, 0, n).Trim() : text;
+    }
+
+    private static string Sound(JsonElement info) =>
+        info.ValueKind == JsonValueKind.Object && info.TryGetProperty("audio", out var audio) && audio.ValueKind == JsonValueKind.Object
+        && audio.TryGetProperty("tags", out var tags) ? Languages.OfSound(Text(tags, "language")) : "";
+
+    private static TimeZoneInfo Zone(JsonElement root)
+    {
+        if (root.TryGetProperty("account", out var account) && account.ValueKind == JsonValueKind.Object && account.TryGetProperty("server_info", out var server)
+            && TimeZoneInfo.TryFindSystemTimeZoneById(Text(server, "timezone"), out var zone)) return zone;
+        return TimeZoneInfo.Utc;
+    }
+
+    private static int Streams(JsonElement root) =>
+        root.TryGetProperty("account", out var account) && account.ValueKind == JsonValueKind.Object && account.TryGetProperty("user_info", out var user)
+            ? Math.Max(0, Number(Text(user, "max_connections")) ?? 0) : 0;
+
+    private static double? Rating(string text) =>
+        double.TryParse(text, NumberStyles.Float, CultureInfo.InvariantCulture, out var n) && n is > 0 and <= 10 ? n : null;
+
+    private static DateTimeOffset? Moment(string text) =>
+        long.TryParse(text, out var n) && n is > 0 and < 253402300799 ? DateTimeOffset.FromUnixTimeSeconds(n) : null;
+
+    private static string People(string text) => string.Join(", ", text.Split(',', StringSplitOptions.TrimEntries | StringSplitOptions.RemoveEmptyEntries).Take(5));
+
+    [GeneratedRegex(@"^(?:https?://(?:www\.)?(?:youtube\.com/watch\?v=|youtu\.be/))?([A-Za-z0-9_-]{11})$")]
+    private static partial Regex YouTube();
+
+    internal static string? YouTubeId(string text) => YouTube().Match(text) is { Success: true } m ? m.Groups[1].Value : null;
 
     private static string EndingOf(JsonElement item) => Text(item, "container_extension") is var e && Ending().IsMatch(e) ? e : "mp4";
 

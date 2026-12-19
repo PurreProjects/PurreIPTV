@@ -13,6 +13,17 @@ public sealed record Channel(string Id, int Number, string Name, string Group, s
     string? UserAgent = null, string? Referrer = null) : Playable(Id, Name, Url, Logo, UserAgent, Referrer)
 {
     public string Language { get; init; } = Languages.Unmarked;
+    /// <summary>The provider's own number for this channel.</summary>
+    public string? RemoteId { get; init; }
+    /// <summary>How many days back the provider keeps recordings. 0 means none.</summary>
+    public int ArchiveDays { get; init; }
+    public string CatchupType { get; init; } = "";
+    public string CatchupSource { get; init; } = "";
+    /// <summary>Such as "FHD". Empty when the name doesn't say.</summary>
+    public string Quality { get; init; } = "";
+    /// <summary>The same channel in other qualities, this one included. Empty when there is only one.</summary>
+    public IReadOnlyList<Channel> Variants { get; init; } = [];
+    public bool Includes(string? id) => Id == id || Variants.Any(v => v.Id == id);
 }
 
 public sealed record Episode(string Id, string SeriesId, string SeriesName, int Season, int Number, string Name, string Url, string Logo,
@@ -27,6 +38,22 @@ public sealed record Title(string Id, MediaKind Kind, string Name, int? Year, st
 {
     public IReadOnlyList<Episode> Episodes { get; set; } = Episodes;
     public string Plot { get; set; } = "";
+    public string Genre { get; set; } = "";
+    public string Cast { get; set; } = "";
+    public string Director { get; set; } = "";
+    /// <summary>Out of 10.</summary>
+    public double? Rating { get; set; }
+    public int? Minutes { get; set; }
+    /// <summary>The YouTube id of the trailer.</summary>
+    public string Trailer { get; set; } = "";
+    public DateTimeOffset? Added { get; init; }
+    public string Quality { get; init; } = "";
+    /// <summary>The language of the sound, once the provider has been asked about this title.</summary>
+    public string SoundLanguage { get; set; } = "";
+    /// <summary>The same film or series from other groups or in other languages, this one included.</summary>
+    public IReadOnlyList<Title> Versions { get; set; } = [];
+    /// <summary>True for a further copy in the same language. Searches show only the first.</summary>
+    public bool IsCopy { get; set; }
     public string Language { get; init; } = Languages.Unmarked;
     /// <summary>The provider's own number, when it can tell more about this title on request.</summary>
     public string? RemoteId { get; init; }
@@ -38,14 +65,18 @@ public sealed record Library(IReadOnlyList<Channel> Channels, IReadOnlyList<Titl
 {
     /// <summary>Puts Swedish and English first, and numbers the channels in that order.</summary>
     public static Library Sorted(IEnumerable<Channel> channels, IEnumerable<Title> films, IEnumerable<Title> series, string? guideUrl) => new(
-        channels.OrderBy(c => Languages.Rank(c.Language)).Select((c, i) => c with { Number = i + 1 }).ToList(),
-        films.OrderBy(t => Languages.Rank(t.Language)).ToList(), series.OrderBy(t => Languages.Rank(t.Language)).ToList(), guideUrl);
+        Copies.Join(channels).OrderBy(c => Languages.Rank(c.Language)).Select((c, i) => c with { Number = i + 1 }).ToList(),
+        Copies.Link(films.OrderBy(t => Languages.Rank(t.Language)).ToList()), Copies.Link(series.OrderBy(t => Languages.Rank(t.Language)).ToList()), guideUrl);
 
     public static Library Empty { get; } = new([], [], [], null);
     /// <summary>Set when the library came through the provider's player interface.</summary>
     public XtreamLogin? Login { get; init; }
     /// <summary>The parts the provider failed to send, such as "films".</summary>
     public IReadOnlyList<string> Missing { get; init; } = [];
+    /// <summary>The time zone the provider's server runs in, needed for recordings.</summary>
+    public TimeZoneInfo ServerZone { get; init; } = TimeZoneInfo.Utc;
+    /// <summary>How many streams the subscription allows at once. 0 when the provider doesn't say.</summary>
+    public int MaxStreams { get; init; }
     public bool IsEmpty => Channels.Count + Films.Count + Series.Count == 0;
 }
 
@@ -96,7 +127,11 @@ public static partial class LibraryBuilder
                     var channelId = StableId("live", entry.Title, entry.Url);
                     if (!seen.Add(channelId)) break;
                     channels.Add(new Channel(channelId, channels.Count + 1, entry.Title, group, entry.Url, entry.Logo,
-                        entry.TvgId, entry.UserAgent, entry.Referrer) { Language = Languages.Of(group, entry.Title, entry.TvgId) });
+                        entry.TvgId, entry.UserAgent, entry.Referrer) 
+                    {
+                        Language = Languages.Of(group, entry.Title, entry.TvgId),
+                        CatchupType = entry.CatchupType, CatchupSource = entry.CatchupSource, ArchiveDays = entry.CatchupDays,
+                    });
                     break;
 
                 case MediaKind.Film:
@@ -104,7 +139,7 @@ public static partial class LibraryBuilder
                     if (!seen.Add(filmId)) break;
                     var film = TitleParser.Parse(entry.Title);
                     films.Add(new Title(filmId, MediaKind.Film, film.Name, film.Year, group, entry.Logo,
-                        new FilmStream(filmId, film.Name, entry.Url, entry.Logo, entry.UserAgent, entry.Referrer), []) { Language = Languages.Of(group, entry.Title) });
+                        new FilmStream(filmId, film.Name, entry.Url, entry.Logo, entry.UserAgent, entry.Referrer), []) { Language = Languages.Of(group, entry.Title), Quality = Quality.Split(entry.Title).Label });
                     break;
 
                 case MediaKind.Series:

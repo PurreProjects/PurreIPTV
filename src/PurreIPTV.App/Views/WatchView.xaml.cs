@@ -1,3 +1,4 @@
+using System.Diagnostics;
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Input;
@@ -25,6 +26,51 @@ public partial class WatchView : UserControl
     private void OnMyList(object sender, RoutedEventArgs e) => Model.ToggleMyList();
     private void OnRetry(object sender, RoutedEventArgs e) => Model.Detail?.Retry();
     private void OnClose(object sender, RoutedEventArgs e) => Model.CloseDetail();
+    private void OnVersion(object sender, RoutedEventArgs e) => Model.Open(Item<ViewModels.Version>(sender).Title);
+
+    private void OnTrailer(object sender, RoutedEventArgs e) =>
+        Process.Start(new ProcessStartInfo("https://www.youtube.com/watch?v=" + Model.Detail!.Card.Title.Trailer) { UseShellExecute = true });
+
+    private void OnPageSize(object sender, SizeChangedEventArgs e) => Model.Columns = (int)((e.NewSize.Width - 60) / 204);
+
+    private void OnEditGroups(object sender, RoutedEventArgs e) =>
+        ((MainWindow)Window.GetWindow(this)).EditGroups(Model.IsSeries ? "series:" : "film:");
+
+    private void OnGroupMenu(object sender, RoutedEventArgs e)
+    {
+        var shelf = Item<Shelf>(sender);
+        var main = (MainModel)DataContext;
+        var menu = Menus.At((Button)sender);
+        menu.Add("Show all", () =>
+        {
+            Model.Tab = shelf.Key.StartsWith("film:") ? WatchTab.Films : WatchTab.Series;
+            Model.Only = shelf.Key;
+        });
+        menu.Add("Move to the top", () => main.MoveGroupFirst(shelf.Key));
+        menu.Add("Hide this group", () => main.HideGroup(shelf.Key));
+        menu.IsOpen = true;
+    }
+
+    private void OnSort(object sender, RoutedEventArgs e)
+    {
+        var menu = Menus.At((Button)sender);
+        foreach (var sort in Enum.GetValues<SortBy>()) menu.Add(WatchModel.SortLabel(sort), () => Model.Sort = sort, Model.Sort == sort);
+        menu.IsOpen = true;
+    }
+
+    private void OnOnly(object sender, RoutedEventArgs e)
+    {
+        var menu = Menus.At((Button)sender);
+        var (groups, genres) = Model.Choices();
+        menu.Add("All groups", () => Model.Only = "", Model.Only.Length == 0);
+        if (genres.Count > 0) menu.AddHeading("Genres");
+        foreach (var genre in genres) Add(genre);
+        menu.AddHeading("Groups");
+        foreach (var group in groups) Add(group);
+        menu.IsOpen = true;
+        void Add(string key) => menu.Add(key[(key.IndexOf(':') + 1)..], () => Model.Only = key, Model.Only == key);
+    }
+
     private void OnOutside(object sender, MouseButtonEventArgs e) => Model.CloseDetail();
     private void OnInside(object sender, MouseButtonEventArgs e) => e.Handled = true;
 
