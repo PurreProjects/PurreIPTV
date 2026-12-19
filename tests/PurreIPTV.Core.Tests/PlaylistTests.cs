@@ -108,11 +108,12 @@ public class PlaylistTests
     public void Progress_is_kept_until_nearly_finished()
     {
         var state = new UserState();
-        state.SaveProgress("a", 5, 1000, DateTimeOffset.UnixEpoch);
+        var film = new FilmStream("a", "A", "", "");
+        state.SaveProgress(film, 5, 1000, DateTimeOffset.UnixEpoch);
         Assert.Empty(state.Progress);
-        state.SaveProgress("a", 500, 1000, DateTimeOffset.UnixEpoch);
+        state.SaveProgress(film, 500, 1000, DateTimeOffset.UnixEpoch);
         Assert.Equal(0.5, state.Progress["a"].Fraction);
-        state.SaveProgress("a", 960, 1000, DateTimeOffset.UnixEpoch);
+        state.SaveProgress(film, 960, 1000, DateTimeOffset.UnixEpoch);
         Assert.Empty(state.Progress);
     }
 

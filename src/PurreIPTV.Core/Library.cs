@@ -22,12 +22,21 @@ public sealed record FilmStream(string Id, string Name, string Url, string Logo,
 public sealed record Title(string Id, MediaKind Kind, string Name, int? Year, string Group, string Poster,
     FilmStream? Film, IReadOnlyList<Episode> Episodes)
 {
+    public IReadOnlyList<Episode> Episodes { get; set; } = Episodes;
+    public string Plot { get; set; } = "";
+    /// <summary>The provider's own number, when it can tell more about this title on request.</summary>
+    public string? RemoteId { get; init; }
+    public bool HasDetails { get; set; }
     public bool IsSeries => Kind == MediaKind.Series;
 }
 
 public sealed record Library(IReadOnlyList<Channel> Channels, IReadOnlyList<Title> Films, IReadOnlyList<Title> Series, string? GuideUrl)
 {
     public static Library Empty { get; } = new([], [], [], null);
+    /// <summary>Set when the library came through the provider's player interface.</summary>
+    public XtreamLogin? Login { get; init; }
+    /// <summary>The parts the provider failed to send, such as "films".</summary>
+    public IReadOnlyList<string> Missing { get; init; } = [];
     public bool IsEmpty => Channels.Count + Films.Count + Series.Count == 0;
 }
 
@@ -75,14 +84,14 @@ public static partial class LibraryBuilder
             switch (Classify(entry))
             {
                 case MediaKind.Live:
-                    var channelId = StableId("live", entry);
+                    var channelId = StableId("live", entry.Title, entry.Url);
                     if (!seen.Add(channelId)) break;
                     channels.Add(new Channel(channelId, channels.Count + 1, entry.Title, group, entry.Url, entry.Logo,
                         entry.TvgId, entry.UserAgent, entry.Referrer));
                     break;
 
                 case MediaKind.Film:
-                    var filmId = StableId("film", entry);
+                    var filmId = StableId("film", entry.Title, entry.Url);
                     if (!seen.Add(filmId)) break;
                     var film = TitleParser.Parse(entry.Title);
                     films.Add(new Title(filmId, MediaKind.Film, film.Name, film.Year, group, entry.Logo,
@@ -90,7 +99,7 @@ public static partial class LibraryBuilder
                     break;
 
                 case MediaKind.Series:
-                    var episodeId = StableId("episode", entry);
+                    var episodeId = StableId("episode", entry.Title, entry.Url);
                     if (!seen.Add(episodeId)) break;
                     var parsed = TitleParser.Parse(entry.Title);
                     var key = $"{group}\n{parsed.Name}".ToUpperInvariant();
@@ -118,12 +127,12 @@ public static partial class LibraryBuilder
     /// Favourites and progress are saved under this id. It leaves out the server and the login,
     /// so they survive a changed password and no secret ends up in the saved file.
     /// </summary>
-    private static string StableId(string kind, M3uEntry entry)
+    internal static string StableId(string kind, string title, string url)
     {
-        var file = Uri.TryCreate(entry.Url, UriKind.Absolute, out var uri) ? uri.Segments[^1] : "";
-        return Hash($"{kind}\n{entry.Title}\n{file}");
+        var file = Uri.TryCreate(url, UriKind.Absolute, out var uri) ? uri.Segments[^1] : "";
+        return Hash($"{kind}\n{title}\n{file}");
     }
 
-    private static string Hash(string text) =>
+    internal static string Hash(string text) =>
         Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(text)), 0, 10);
 }

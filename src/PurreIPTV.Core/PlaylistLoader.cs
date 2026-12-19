@@ -14,48 +14,43 @@ public sealed class PlaylistLoader(HttpClient http)
     public static bool IsWebLink(string source) =>
         Uri.TryCreate(source, UriKind.Absolute, out var uri) && uri.Scheme is "http" or "https" && uri.Host.Length > 0;
 
+    /// <summary>
+    /// Fetches everything in one piece. A link with a login in it goes through the provider's
+    /// player interface first, because that has posters and descriptions and is rarely blocked.
+    /// </summary>
     public async Task<byte[]> FetchAsync(string source, CancellationToken cancel = default)
     {
         source = source.Trim();
-        try
-        {
-            if (!IsWebLink(source))
-            {
-                if (!File.Exists(source)) throw new PlaylistException("That isn't a web link or a file on this computer.");
-                return await File.ReadAllBytesAsync(source, cancel);
-            }
+        if (!IsWebLink(source)) return await OpenFileAsync(source, cancel);
 
-            using var response = await http.GetAsync(source, HttpCompletionOption.ResponseHeadersRead, cancel);
-            if (!response.IsSuccessStatusCode) throw new PlaylistException(Explain(response.StatusCode));
+        var login = XtreamLogin.FromLink(source);
+        if (login is not null)
+        {
+            try { if (await FetchXtreamAsync(login, cancel) is { } packed) return packed; }
+            catch (DownloadException) { /* The playlist itself may still work. */ }
+        }
 
-            await using var body = await response.Content.ReadAsStreamAsync(cancel);
-            using var buffer = new MemoryStream();
-            var chunk = new byte[81920];
-            for (int read; (read = await body.ReadAsync(chunk, cancel)) > 0;)
+        try { return await DownloadAsync(source, cancel); }
+        catch (DownloadException e)
+        {
+            // A short link can lead to a link with a login in it.
+            if (login is null && e.FinalLink is not null && XtreamLogin.FromLink(e.FinalLink) is { } found)
             {
-                if (buffer.Length + read > MaxBytes) throw new PlaylistException("The playlist is too large to load.");
-                buffer.Write(chunk, 0, read);
+                try { if (await FetchXtreamAsync(found, cancel) is { } packed) return packed; }
+                catch (DownloadException second) { throw second.ForUser(); }
             }
-            return buffer.ToArray();
-        }
-        catch (HttpRequestException e)
-        {
-            throw new PlaylistException("Couldn't reach the server. Check the link and your internet connection.", e);
-        }
-        catch (TaskCanceledException e) when (!cancel.IsCancellationRequested)
-        {
-            throw new PlaylistException("The server took too long to answer. Try again in a moment.", e);
-        }
-        catch (Exception e) when (e is IOException or UnauthorizedAccessException)
-        {
-            throw new PlaylistException(IsWebLink(source)
-                ? "The download stopped before it was finished. Try again."
-                : "Windows couldn't open that file. Check that it isn't in use by another program.", e);
+            throw e.ForUser();
         }
     }
 
     public static Library Read(byte[] content, string source, CancellationToken cancel = default)
     {
+        if (Xtream.IsPacked(content))
+        {
+            var library = Xtream.Read(content, cancel);
+            return library.IsEmpty ? throw new PlaylistException("Your provider accepted the login but sent no channels or films.") : library;
+        }
+
         source = source.Trim();
         var baseUri = IsWebLink(source) ? new Uri(source) : new Uri(Path.GetFullPath(source));
         using var reader = new StreamReader(new MemoryStream(content), Encoding.UTF8, detectEncodingFromByteOrderMarks: true);
@@ -71,11 +66,101 @@ public sealed class PlaylistLoader(HttpClient http)
         return LibraryBuilder.Build(playlist, cancel);
     }
 
-    private static string Explain(HttpStatusCode status) => status switch
+    /// <summary>Fills in what the provider only tells when asked about one title: its description and episodes.</summary>
+    public async Task LoadDetailsAsync(Title title, XtreamLogin login, CancellationToken cancel = default)
     {
-        HttpStatusCode.Unauthorized or HttpStatusCode.Forbidden => "The server refused the link. Your subscription may have ended, or the link may be wrong.",
-        HttpStatusCode.NotFound => "There is no playlist at that link.",
-        HttpStatusCode.TooManyRequests => "The server is asking you to wait before trying again.",
+        var id = Uri.EscapeDataString(title.RemoteId!);
+        try
+        {
+            var answer = await DownloadAsync(title.IsSeries ? login.Api("get_series_info", "&series_id=" + id) : login.Api("get_vod_info", "&vod_id=" + id), cancel);
+            Xtream.ReadDetails(title, answer, login);
+            title.HasDetails = true;
+        }
+        catch (DownloadException e) { throw e.ForUser(); }
+    }
+
+    /// <summary>Returns null when the server has no player interface.</summary>
+    private async Task<byte[]?> FetchXtreamAsync(XtreamLogin login, CancellationToken cancel)
+    {
+        if (!Xtream.CheckLogin(await DownloadAsync(login.Api(), cancel))) return null;
+
+        var answers = new Dictionary<string, byte[]>();
+        foreach (var (action, _) in Xtream.Lists)
+        {
+            // One list that fails should not cost you the others. Library.Missing tells which it was.
+            for (var attempt = 0; attempt < 2; attempt++)
+            {
+                try
+                {
+                    var answer = await DownloadAsync(login.Api(action), cancel);
+                    if (!Xtream.IsList(answer)) continue;
+                    answers[action] = answer;
+                    break;
+                }
+                catch (DownloadException) { }
+            }
+        }
+        return answers.Count > 0 ? Xtream.Pack(login, answers) : null;
+    }
+
+    private static async Task<byte[]> OpenFileAsync(string path, CancellationToken cancel)
+    {
+        try
+        {
+            if (!File.Exists(path)) throw new PlaylistException("That isn't a web link or a file on this computer.");
+            return await File.ReadAllBytesAsync(path, cancel);
+        }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException)
+        {
+            throw new PlaylistException("Windows couldn't open that file. Check that it isn't in use by another program.", e);
+        }
+    }
+
+    private async Task<byte[]> DownloadAsync(string link, CancellationToken cancel)
+    {
+        try
+        {
+            using var response = await http.GetAsync(link, HttpCompletionOption.ResponseHeadersRead, cancel);
+            if (!response.IsSuccessStatusCode)
+                throw new DownloadException(Explain(response.StatusCode)) { FinalLink = response.RequestMessage?.RequestUri?.AbsoluteUri };
+
+            await using var body = await response.Content.ReadAsStreamAsync(cancel);
+            using var buffer = new MemoryStream();
+            var chunk = new byte[81920];
+            for (int read; (read = await body.ReadAsync(chunk, cancel)) > 0;)
+            {
+                if (buffer.Length + read > MaxBytes) throw new DownloadException("The playlist is too large to load.");
+                buffer.Write(chunk, 0, read);
+            }
+            return buffer.ToArray();
+        }
+        catch (HttpRequestException e)
+        {
+            throw new DownloadException("Couldn't reach the server. Check the link and your internet connection.", e);
+        }
+        catch (TaskCanceledException e) when (!cancel.IsCancellationRequested)
+        {
+            throw new DownloadException("The server took too long to answer. Try again in a moment.", e);
+        }
+        catch (IOException e)
+        {
+            throw new DownloadException("The download stopped before it was finished. Try again.", e);
+        }
+    }
+
+    private sealed class DownloadException(string message, Exception? inner = null) : Exception(message, inner)
+    {
+        public string? FinalLink { get; init; }
+        public PlaylistException ForUser() => new(Message, this);
+    }
+
+    private static string Explain(HttpStatusCode status) => (int)status switch
+    {
+        401 or 403 => "The server refused the link. Your subscription may have ended, or the link may be wrong.",
+        404 => "There is no playlist at that link.",
+        429 => "The server is asking you to wait before trying again.",
+        // Not a standard code. IPTV servers send it when they refuse to hand out the list.
+        884 => "Your provider refused to send the list (error 884). Ask them for your Xtream login, or whether they block VPNs or new apps.",
         _ => $"The server answered with an error ({(int)status}). Try again later.",
     };
 }

@@ -30,7 +30,7 @@ public sealed class MainModel : Observable
             PooledConnectionLifetime = TimeSpan.FromMinutes(5),
         })
         { Timeout = TimeSpan.FromMinutes(3) };
-        http.DefaultRequestHeaders.UserAgent.ParseAdd("PurreIPTV/0.1");
+        http.DefaultRequestHeaders.UserAgent.ParseAdd("PurreIPTV/0.2");
         loader = new PlaylistLoader(http);
         store = new UserStateStore(Path.Combine(folder, "state.json"));
         State = store.Load();
@@ -119,7 +119,6 @@ public sealed class MainModel : Observable
         try
         {
             Show(await LoadAsync(saved));
-            Notice = "";
         }
         catch (PlaylistException e)
         {
@@ -128,6 +127,8 @@ public sealed class MainModel : Observable
         }
         catch (OperationCanceledException) { Notice = ""; }
     }
+
+    public Task LoadDetailsAsync(Title title, XtreamLogin login) => loader.LoadDetailsAsync(title, login);
 
     private async Task<Library> LoadAsync(string from)
     {
@@ -169,6 +170,8 @@ public sealed class MainModel : Observable
     private void Show(Library library)
     {
         Library = library;
+        Notice = library.Missing.Count == 0 ? ""
+            : $"Your provider didn't send its {string.Join(" or ", library.Missing)}. Open the menu and choose Update playlist now to try again.";
         Raise(nameof(HasLibrary));
         Watch.Load();
         Live.Load();

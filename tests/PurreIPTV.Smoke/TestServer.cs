@@ -12,6 +12,8 @@ internal sealed class TestServer : IDisposable
 {
     public const string Password = "hunter2";
     public const string Link = $"http://localhost:8123/get.php?username=test&password={Password}&type=m3u_plus";
+    /// <summary>This customer may not download the playlist: the server answers 884, as many do.</summary>
+    public const string BlockedLink = $"http://localhost:8123/get.php?username=panel&password={Password}&type=m3u_plus";
 
     private readonly HttpListener listener = new() { Prefixes = { "http://localhost:8123/" } };
     private readonly byte[] video = MakeVideo(seconds: 60);
@@ -37,6 +39,14 @@ internal sealed class TestServer : IDisposable
         try
         {
             var path = request.Url!.AbsolutePath;
+            var isPanel = request.QueryString["username"] == "panel";
+            if (path == "/get.php" && isPanel) { response.StatusCode = 884; response.Close(); return; }
+            if (path == "/player_api.php")
+            {
+                if (isPanel) Send(response, Encoding.UTF8.GetBytes(PanelAnswer(request.QueryString["action"])));
+                else { response.StatusCode = 404; response.Close(); }
+                return;
+            }
             if (path == "/get.php") { Send(response, Encoding.UTF8.GetBytes(Playlist())); return; }
             if (path.StartsWith("/img/")) { Send(response, MakePoster(int.Parse(Path.GetFileNameWithoutExtension(path)))); return; }
             if (path.Contains("missing")) { response.StatusCode = 404; response.Close(); return; }
@@ -62,6 +72,20 @@ internal sealed class TestServer : IDisposable
         response.OutputStream.Write(data);
         response.Close();
     }
+
+    private static string PanelAnswer(string? action) => action switch
+    {
+        null => """{"user_info":{"auth":1,"status":"Active"},"server_info":{}}""",
+        "get_live_categories" => """[{"category_id":"1","category_name":"News"}]""",
+        "get_live_streams" => """[{"name":"Panel News","stream_id":1,"stream_icon":"http://localhost:8123/img/901.png","category_id":"1"}]""",
+        "get_vod_categories" => """[{"category_id":"2","category_name":"Adventure"}]""",
+        "get_vod_streams" => """[{"name":"Salt Road (2024)","stream_id":2,"stream_icon":"http://localhost:8123/img/902.png","category_id":"2","container_extension":"avi"}]""",
+        "get_series_categories" => """[{"category_id":"3","category_name":"Mystery"}]""",
+        "get_series" => """[{"name":"Lantern Street","series_id":3,"cover":"http://localhost:8123/img/903.png","category_id":"3","plot":"Every house on the street keeps one light on, and nobody will say why."}]""",
+        "get_series_info" => """{"episodes":{"1":[{"id":"31","episode_num":1,"title":"Lantern Street - S01E01 - The First Light","container_extension":"avi","season":1},{"id":"32","episode_num":2,"title":"Lantern Street - S01E02 - Number Nine","container_extension":"avi","season":1}]}}""",
+        "get_vod_info" => """{"info":{"plot":"Two drivers, one truck and a desert that moves at night."}}""",
+        _ => "[]",
+    };
 
     private static string Playlist()
     {
