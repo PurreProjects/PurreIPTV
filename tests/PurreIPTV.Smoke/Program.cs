@@ -170,6 +170,7 @@ internal static class Program
 
             Step("A search shows the language of every copy, and looks it up when it isn't marked");
             ((ValuePattern)Find("Search titles").GetCurrentPattern(ValuePattern.Pattern)).SetValue("salt road");
+            Thread.Sleep(1500);
             var copies = new AndCondition(new PropertyCondition(AutomationElement.NameProperty, "Salt Road"), new PropertyCondition(AutomationElement.ControlTypeProperty, ControlType.Button));
             string[] languages = [];
             for (var i = 0; i < 50 && languages.Length != 3 || languages.Contains("Language not marked"); i++, Thread.Sleep(200))
