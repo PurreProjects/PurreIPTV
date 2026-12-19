@@ -115,7 +115,7 @@ public static partial class LibraryBuilder
 
         var shows = series.Values.Select(d => new Title(d.Id, MediaKind.Series, d.Name, d.Year, d.Group, d.Poster, null,
             d.Episodes.OrderBy(e => e.Season).ThenBy(e => e.Number).ToList())).ToList();
-        return new Library(channels, films, shows, playlist.GuideUrl);
+        return new Library(Swedish.First(channels), films, shows, playlist.GuideUrl);
     }
 
     private sealed record SeriesDraft(string Id, string Name, int? Year, string Group, string Poster)

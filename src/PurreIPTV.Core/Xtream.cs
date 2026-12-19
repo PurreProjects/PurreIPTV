@@ -142,7 +142,7 @@ public static partial class Xtream
         }
 
         var missing = Lists.Where(l => l.Name.Length > 0 && !root.TryGetProperty(l.Action, out _)).Select(l => l.Name).ToList();
-        return new Library(channels, films, series, null) { Login = login, Missing = missing };
+        return new Library(Swedish.First(channels), films, series, null) { Login = login, Missing = missing };
     }
 
     /// <summary>Adds the description, and for a series its episodes, from the answer to a question about one title.</summary>

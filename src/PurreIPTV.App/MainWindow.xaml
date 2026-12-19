@@ -42,6 +42,8 @@
     <v:WatchView x:Name="Watch" Grid.Row="2" Visibility="{Binding IsWatch, Converter={x:Static s:VisibleWhen.Instance}}" />
     <v:LiveView x:Name="Live" Grid.Row="2" Visibility="{Binding IsLive, Converter={x:Static s:VisibleWhen.Instance}}" />
     <v:PlayerView x:Name="Film" Grid.Row="2" Visibility="{Binding IsPlayer, Converter={x:Static s:VisibleWhen.Instance}}" />
+    <TextBlock Grid.Row="2" HorizontalAlignment="Center" VerticalAlignment="Center" FontSize="22" FontWeight="SemiBold" Text="Opening your playlist"
+               Visibility="{Binding IsOpening, Converter={x:Static s:VisibleWhen.Instance}}" />
     <v:SetupView Grid.Row="2" Visibility="{Binding IsSetup, Converter={x:Static s:VisibleWhen.Instance}}" />
   </Grid>
 </Window>

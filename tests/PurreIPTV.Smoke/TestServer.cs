@@ -15,6 +15,9 @@ internal sealed class TestServer : IDisposable
     /// <summary>This customer may not download the playlist: the server answers 884, as many do.</summary>
     public const string BlockedLink = $"http://localhost:8123/get.php?username=panel&password={Password}&type=m3u_plus";
 
+    /// <summary>How often the app has asked for the whole playlist.</summary>
+    public int Downloads;
+
     private readonly HttpListener listener = new() { Prefixes = { "http://localhost:8123/" } };
     private readonly byte[] video = MakeVideo(seconds: 60);
 
@@ -47,7 +50,7 @@ internal sealed class TestServer : IDisposable
                 else { response.StatusCode = 404; response.Close(); }
                 return;
             }
-            if (path == "/get.php") { Send(response, Encoding.UTF8.GetBytes(Playlist())); return; }
+            if (path == "/get.php") { Interlocked.Increment(ref Downloads); Send(response, Encoding.UTF8.GetBytes(Playlist())); return; }
             if (path.StartsWith("/img/")) { Send(response, MakePoster(int.Parse(Path.GetFileNameWithoutExtension(path)))); return; }
             if (path.Contains("missing")) { response.StatusCode = 404; response.Close(); return; }
 
@@ -102,6 +105,7 @@ internal sealed class TestServer : IDisposable
             Add(name, group, "live", ".ts", picture: id % 3 == 1);
         Add("Off Air", "News", "live", "-missing.ts", picture: false);
         for (var i = 1; i <= 300; i++) Add($"Regional {i}", "Regional", "live", ".ts", picture: false);
+        Add("SE: Kanal Norr", "SE | Allmänt", "live", ".ts", picture: false);
         foreach (var name in new[] { "The Last Ferry (2024)", "Harbour Lights (2023)", "Red Summit (2025)", "Glasshouse (2024)", "Low Tide (2021)", "Winter Road (2022)", "A Film With a Surprisingly Long Title (2020)", "Quiet Harbour (2019)", "Northbound (2018)", "Salt (2017)" })
             Add(name, "Drama", "movie", ".avi", picture: id % 4 != 0);
         foreach (var name in new[] { "Night Train (2022)", "The Map Maker (2021)", "Cold Harvest (2020)", "Blue Hour (2019)" }) Add(name, "Thriller", "movie", ".avi");

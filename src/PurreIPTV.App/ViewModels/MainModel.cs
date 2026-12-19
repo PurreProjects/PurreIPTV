@@ -6,7 +6,7 @@ using PurreIPTV.Core;
 
 namespace PurreIPTV.App.ViewModels;
 
-public enum Screen { Setup, Watch, Live, Player }
+public enum Screen { Setup, Opening, Watch, Live, Player }
 
 public sealed class MainModel : Observable
 {
@@ -61,11 +61,13 @@ public sealed class MainModel : Observable
             if (before == Screen.Player) filmMuted = Player.IsMuted;
             if (value == Screen.Live) Player.IsMuted = true;
             if (value == Screen.Player) Player.IsMuted = filmMuted;
-            Raise(nameof(IsSetup), nameof(IsWatch), nameof(IsLive), nameof(IsPlayer), nameof(ShowHeader));
+            Raise(nameof(IsSetup), nameof(IsOpening), nameof(IsWatch), nameof(IsLive), nameof(IsPlayer), nameof(ShowHeader));
         }
     }
 
     public bool IsSetup => Screen == Screen.Setup;
+    /// <summary>The saved playlist is being opened at the start.</summary>
+    public bool IsOpening => Screen == Screen.Opening;
     public bool IsWatch => Screen == Screen.Watch;
     public bool IsLive => Screen == Screen.Live;
     public bool IsPlayer => Screen == Screen.Player;
@@ -91,6 +93,7 @@ public sealed class MainModel : Observable
         }
         if (State.ProtectedSource is null || Secret.Unprotect(State.ProtectedSource) is not { } saved) return;
         Source = saved;
+        Screen = Screen.Opening;
 
         // Show the saved copy at once and fetch a newer one only when it is old.
         var cached = await ReadCacheAsync(saved);
@@ -129,6 +132,7 @@ public sealed class MainModel : Observable
         {
             Notice = HasLibrary ? "Your playlist wasn't updated. " + e.Message : "";
             SetupError = HasLibrary ? "" : e.Message;
+            if (Screen == Screen.Opening) Screen = Screen.Setup;
         }
         catch (OperationCanceledException) { Notice = ""; }
     }
@@ -147,7 +151,7 @@ public sealed class MainModel : Observable
             await Task.Run(() =>
             {
                 Directory.CreateDirectory(folder);
-                File.WriteAllBytes(CacheFile, Secret.Protect(content));
+                Secret.WriteFile(CacheFile, content);
             });
             return library;
         }
@@ -166,10 +170,10 @@ public sealed class MainModel : Observable
         try
         {
             return File.Exists(CacheFile)
-                ? await Task.Run(() => Secret.Unprotect(File.ReadAllBytes(CacheFile)) is { } data ? PlaylistLoader.Read(data, from) : null)
+                ? await Task.Run(() => Secret.ReadFile(CacheFile) is { } data ? PlaylistLoader.Read(data, from) : null)
                 : null;
         }
-        catch (Exception e) when (e is IOException or PlaylistException) { return null; }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException or PlaylistException or System.Text.Json.JsonException) { return null; }
     }
 
     private void Show(Library library)
@@ -180,7 +184,7 @@ public sealed class MainModel : Observable
         Raise(nameof(HasLibrary));
         Watch.Load();
         Live.Load();
-        if (Screen == Screen.Setup) Screen = library.Films.Count + library.Series.Count > 0 ? Screen.Watch : Screen.Live;
+        if (Screen is Screen.Setup or Screen.Opening) Screen = library.Films.Count + library.Series.Count > 0 ? Screen.Watch : Screen.Live;
     }
 
     public void Save()

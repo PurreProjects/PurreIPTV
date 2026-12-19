@@ -17,7 +17,17 @@ public sealed class LiveModel(MainModel main) : Observable
 
     public IReadOnlyList<ChannelGroup> Groups { get => groups; private set => Set(ref groups, value); }
     public IReadOnlyList<Channel> Channels { get => channels; private set { if (Set(ref channels, value)) Raise(nameof(EmptyText)); } }
-    public ChannelGroup? Group { get => group; set { if (value is not null && Set(ref group, value)) Filter(); } }
+    public ChannelGroup? Group
+    {
+        get => group;
+        set
+        {
+            if (value is null || !Set(ref group, value)) return;
+            // A search covers every group, so a leftover search would make the chosen group look empty.
+            Set(ref query, "", nameof(Query));
+            Filter();
+        }
+    }
     public string Query { get => query; set { if (Set(ref query, value)) Filter(); } }
     public Channel? Current { get => current; private set { if (Set(ref current, value)) Raise(nameof(HasCurrent), nameof(IsFavourite), nameof(FavouriteLabel)); } }
     public bool HasCurrent => Current is not null;

@@ -76,6 +76,14 @@ internal static class Program
             Step("Live TV plays, and changing channel works");
             Select("Live TV");
             WaitForVideo();
+            Check(Find("Channels").FindFirst(TreeScope.Children, Condition.TrueCondition).Current.Name == "SE: Kanal Norr", "the Swedish channel comes first");
+
+            Step("Choosing a group clears an old search");
+            ((ValuePattern)Find("Search channels").GetCurrentPattern(ValuePattern.Pattern)).SetValue("no such channel");
+            Thread.Sleep(800);
+            Select("Sport");
+            Find("Arena One");
+            Select("All channels");
             Select("Arena One");
             Thread.Sleep(1500);
             WaitForVideo();
@@ -107,9 +115,12 @@ internal static class Program
             foreach (var file in Directory.GetFiles(data))
                 Check(!File.ReadAllText(file).Contains(TestServer.Password), $"{Path.GetFileName(file)} holds no password");
 
-            Step("The next start remembers the playlist");
+            Step("The next start remembers the playlist, without asking or downloading again");
             app = Start(args[0], data);
+            Check(window.FindFirst(TreeScope.Descendants, new AndCondition(new PropertyCondition(AutomationElement.NameProperty, "Playlist link or file"),
+                new PropertyCondition(AutomationElement.IsOffscreenProperty, false))) is null, "the setup page stays away");
             Find("Continue Carousel", 20);
+            Check(server.Downloads == 1, $"the playlist was downloaded {server.Downloads} time(s)");
             app.Kill();
             app.WaitForExit();
 

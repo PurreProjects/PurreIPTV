@@ -14,7 +14,8 @@ public partial class App : Application
             : Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "PurreIPTV");
         var model = new MainModel(folder);
         var window = new MainWindow(model);
-        window.Show();
+        // Started first, so a saved playlist never shows the setup page on its way in.
         _ = model.StartAsync(e.Args.FirstOrDefault());
+        window.Show();
     }
 }
