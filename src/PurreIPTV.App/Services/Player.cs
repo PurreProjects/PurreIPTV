@@ -10,7 +10,7 @@ namespace PurreIPTV.App.Services;
 
 public enum PlayState { Idle, Loading, Playing, Paused, Failed }
 
-public sealed record Track(int Id, string Name, bool IsActive);
+public sealed record MediaTrack(int Id, string Name, bool IsActive);
 
 /// <summary>
 /// Wraps VLC. Stopping a stream can block for seconds, so every command runs on one background
@@ -130,11 +130,11 @@ public sealed class Player : Observable
     }
     private DateTime seekedAt;
 
-    public IReadOnlyList<Track> AudioTracks() => !ShowPicture || mp is null ? []
-        : mp.AudioTrackDescription.Where(t => t.Id >= 0).Select(t => new Track(t.Id, t.Name, t.Id == mp.AudioTrack)).ToList();
+    public IReadOnlyList<MediaTrack> AudioTracks() => !ShowPicture || mp is null ? []
+        : mp.AudioTrackDescription.Where(t => t.Id >= 0).Select(t => new MediaTrack(t.Id, t.Name, t.Id == mp.AudioTrack)).ToList();
 
-    public IReadOnlyList<Track> Subtitles() => !ShowPicture || mp is null ? []
-        : mp.SpuDescription.Select(t => new Track(t.Id, t.Id < 0 ? "Off" : t.Name, t.Id == mp.Spu)).ToList();
+    public IReadOnlyList<MediaTrack> Subtitles() => !ShowPicture || mp is null ? []
+        : mp.SpuDescription.Select(t => new MediaTrack(t.Id, t.Id < 0 ? "Off" : t.Name, t.Id == mp.Spu)).ToList();
 
     public void SetAudioTrack(int id) => commands.Add(() => mp?.SetAudioTrack(id));
     public void SetSubtitle(int id) => commands.Add(() => mp?.SetSpu(id));

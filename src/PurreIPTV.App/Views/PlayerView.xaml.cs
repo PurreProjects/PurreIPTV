@@ -84,7 +84,7 @@ public partial class PlayerView : UserControl
         Add("Subtitles", Model.Player.Subtitles(), Model.Player.SetSubtitle);
         menu.IsOpen = true;
 
-        void Add(string heading, IReadOnlyList<Track> tracks, Action<int> choose)
+        void Add(string heading, IReadOnlyList<MediaTrack> tracks, Action<int> choose)
         {
             menu.Items.Add(new MenuItem { Header = tracks.Count > 0 ? heading : $"{heading}: none", IsEnabled = false });
             foreach (var track in tracks)
