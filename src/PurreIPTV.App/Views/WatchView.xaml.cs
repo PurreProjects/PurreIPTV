@@ -23,6 +23,7 @@ public partial class WatchView : UserControl
     private void OnDetailPlay(object sender, RoutedEventArgs e) => Model.Play(Model.Detail!.Card.Title, Host);
     private void OnEpisode(object sender, RoutedEventArgs e) => Model.Play(Model.Detail!.Card.Title, Host, Item<EpisodeRow>(sender).Episode);
     private void OnMyList(object sender, RoutedEventArgs e) => Model.ToggleMyList();
+    private void OnRetry(object sender, RoutedEventArgs e) => Model.Detail?.Retry();
     private void OnClose(object sender, RoutedEventArgs e) => Model.CloseDetail();
     private void OnOutside(object sender, MouseButtonEventArgs e) => Model.CloseDetail();
     private void OnInside(object sender, MouseButtonEventArgs e) => e.Handled = true;

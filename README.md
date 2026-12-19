@@ -14,12 +14,13 @@ Windows may warn about an unknown publisher, because the app isn't signed. Windo
 ## What it does
 
 - Loads an M3U from a link or a file, and updates it when it is more than 12 hours old.
+- When the link has a login in it (`get.php?username=...`), uses the provider's Xtream player interface, which also gives posters, descriptions and episodes. Many providers answer M3U downloads with error 884, and this is the way that works with them.
 - Sorts everything into live TV, films and series, and groups episodes into seasons.
 - Films and series: search, my list, continue watching, and the next episode starts by itself.
 - Live TV: groups, search, favourites, and it reconnects when a stream drops.
 - Player: full screen, jumping, volume, audio tracks and subtitles.
 
-Not in this version: a TV guide, and looking up posters and descriptions online. Posters come from the playlist when it has them.
+Not in this version: a TV guide, and looking up posters and descriptions online. They come from your provider when it has them.
 
 | Key | Does |
 |---|---|
@@ -51,7 +52,7 @@ dotnet test tests/PurreIPTV.Core.Tests
 | `tests/PurreIPTV.Core.Tests` | Tests for the playlist code |
 | `tests/PurreIPTV.Smoke` | Starts the real app and uses it, with a pretend provider |
 
-How streams are sorted is in `LibraryBuilder.Classify`.
+How M3U streams are sorted is in `LibraryBuilder.Classify`. The Xtream interface is in `Xtream.cs`.
 
 ## Parts by others
 
