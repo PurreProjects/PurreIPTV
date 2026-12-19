@@ -254,7 +254,7 @@ public partial class MainWindow : Window
         if (handle == IntPtr.Zero) return;
         var dark = 1;
         _ = DwmSetWindowAttribute(handle, 20, ref dark, sizeof(int));
-        var colour = model.IsLive ? 0x27230A : 0x190E1F; // Windows wants blue, green, red.
+        var colour = model.IsLive || model.IsSeveral ? 0x27230A : 0x190E1F; // Windows wants blue, green, red.
         _ = DwmSetWindowAttribute(handle, 35, ref colour, sizeof(int));
     }
 

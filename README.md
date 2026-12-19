@@ -6,22 +6,24 @@ The app contains no channels, films or playlists. Use a playlist you have the ri
 
 ## Get the app
 
-1. Open **Actions**, choose the newest green **Build** run and download **PurreIPTV-windows**.
-2. Unzip it and start `PurreIPTV.exe`. Nothing else needs to be installed.
+1. Open **Releases** and download **PurreIPTV-windows.zip** from the newest one.
+2. Unzip it into a folder of your own and start `PurreIPTV.exe`. Nothing else needs to be installed.
 
 Windows may warn about an unknown publisher, because the app isn't signed. Windows 10 or 11, 64-bit, is required.
 
+From version 0.5 the app looks for a newer release once a day and offers to install it. It can only see releases when this repository is public.
+
 ## What it does
 
-- Loads an M3U from a link or a file, remembers it, and updates it in the background when it is more than 12 hours old.
-- When the link has a login in it (`get.php?username=...`), uses the provider's Xtream player interface, which also gives posters, descriptions and episodes. Many providers answer M3U downloads with error 884, and this is the way that works with them.
-- Sorts everything into live TV, films and series, and groups episodes into seasons.
-- Films and series: search, my list, continue watching, and the next episode starts by itself.
-- Languages: shows Swedish, English and unmarked content to begin with, Swedish first. The button at the top right changes it.
-- Live TV: groups, search, favourites, and it reconnects when a stream drops. The picture beside the list is silent until you turn the sound on or go full screen.
-- Player: speed, picture size, audio tracks, subtitles from the stream or a file, subtitle and sound timing, an episode list, and stream info for finding out why something plays badly. Click to pause, double-click for full screen, wheel for volume.
+- **Playlist:** loads an M3U from a link or a file, remembers it, and updates it in the background when it is more than 12 hours old. When the link has a login in it (`get.php?username=...`), it uses the provider's Xtream player interface. Many providers answer M3U downloads with error 884, and this is the way that works with them.
+- **Languages:** shows Swedish, English and unmarked content to begin with, Swedish first. The button at the top right changes it. Every poster and search result says which language it is in. When that isn't marked, the app asks the provider for the language of the sound.
+- **Films and series:** search, my list, continue watching, recently added, sorting, and choosing by group or genre. The page of a title has its rating, cast, trailer and every other version of it.
+- **Live TV:** what is on now and next, a guide for several days, starting a programme over and watching earlier ones when the provider keeps recordings, favourites, and one entry for a channel that comes in several qualities. The picture beside the list is silent until you turn the sound on or go full screen.
+- **Player:** speed, picture size, sound tracks, subtitles from the stream or a file, timing, an episode list, a countdown to the next episode, and stream info for finding out why something plays badly. Click to pause, double-click for full screen, wheel for volume.
+- **Windows:** a small one that stays on top, and up to four channels at once if your subscription allows it.
+- **Your way:** hide and reorder groups, and choose a language for subtitles and sound in Settings.
 
-Not in this version: a TV guide, and looking up posters and descriptions online. They come from your provider when it has them.
+Missing posters and descriptions can come from [TMDB](https://www.themoviedb.org). That needs a free key of your own, which you paste in Settings. This product uses the TMDB API but is not endorsed or certified by TMDB.
 
 | Key | Does |
 |---|---|
@@ -38,7 +40,7 @@ Not in this version: a TV guide, and looking up posters and descriptions online.
 
 ## Your data
 
-Saved in `%LOCALAPPDATA%\PurreIPTV`. The playlist and its link usually contain a password, so both are encrypted with your Windows account. Posters are cached there too, up to about 500 MB.
+Saved in `%LOCALAPPDATA%\PurreIPTV`. The playlist and its link usually contain a password, so both are encrypted with your Windows account. So are the TMDB key and your own guide link. Posters are cached there too, up to about 500 MB.
 
 ## Build it yourself
 
@@ -56,7 +58,9 @@ dotnet test tests/PurreIPTV.Core.Tests
 | `tests/PurreIPTV.Core.Tests` | Tests for the playlist code |
 | `tests/PurreIPTV.Smoke` | Starts the real app and uses it, with a pretend provider |
 
-How languages are recognised is in `Languages.cs`. How M3U streams are sorted is in `LibraryBuilder.Classify`. The Xtream interface is in `Xtream.cs`.
+How languages are recognised is in `Languages.cs`. How M3U streams are sorted is in `LibraryBuilder.Classify`. The Xtream interface is in `Xtream.cs`, the guide in `Guide.cs`, and links to recordings in `Catchup.cs`.
+
+To make a release, raise the version in `Directory.Build.props` and push to `main`. The build does the rest.
 
 ## Parts by others
 
