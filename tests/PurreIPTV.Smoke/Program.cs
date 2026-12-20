@@ -18,6 +18,8 @@ internal static class Program
         Directory.CreateDirectory(shots);
         var data = Directory.CreateTempSubdirectory("purreiptv").FullName;
         using var server = new TestServer();
+        // The pretend provider has no update until the last step.
+        Environment.SetEnvironmentVariable("PURREIPTV_UPDATES", "http://localhost:8123/latest");
         Process? app = null;
         try
         {
@@ -102,6 +104,11 @@ internal static class Program
             Thread.Sleep(4500);
             WaitForVideo();
             Shot("6-full-screen");
+            using (var screen = Capture())
+            {
+                var middle = screen.GetPixel(screen.Width / 2 + 25, screen.Height / 2 - 25);
+                Check(middle.R + middle.G + middle.B < 600, "the controls are gone, with the pointer still in the middle");
+            }
             Keys("{ESC}");
             Thread.Sleep(800);
             Click("Back");
@@ -359,7 +366,6 @@ internal static class Program
                 }
                 server.UpdateZip = pack.ToArray();
             }
-            Environment.SetEnvironmentVariable("PURREIPTV_UPDATES", "http://localhost:8123/latest");
             app = Start(Path.Combine(installed, "PurreIPTV.exe"), second);
             Find("Update now", 20);
             Thread.Sleep(1200);
