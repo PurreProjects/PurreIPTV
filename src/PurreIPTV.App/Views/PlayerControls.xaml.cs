@@ -102,11 +102,18 @@ public partial class PlayerControls : Window
         Hide(true);
     }
 
-    private bool IsOverButton() => Buttons.IsMouseOver || Seek.IsMouseOver || Centre.IsMouseOver || BackButton.IsMouseOver;
+    /// <summary>The play button in the middle doesn't count, because the pointer often stays there after a click.</summary>
+    private bool IsOverButton() => Buttons.IsMouseOver || Seek.IsMouseOver || BackButton.IsMouseOver;
 
     private void Hide(bool hide)
     {
-        if (hide) { idle.Stop(); wasClicked = false; }
+        if (hide)
+        {
+            idle.Stop();
+            wasClicked = false;
+            // Otherwise the outline of the chosen button stays on the picture.
+            if (IsActive) { Keyboard.ClearFocus(); Owner.Activate(); }
+        }
         isUp = !hide;
         Controls.Opacity = hide ? 0 : 1;
         Controls.IsHitTestVisible = !hide;
