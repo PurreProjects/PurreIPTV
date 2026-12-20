@@ -511,7 +511,9 @@ internal static class Program
     {
         double At() => ((RangeValuePattern)Find("Position").GetCurrentPattern(RangeValuePattern.Pattern)).Current.Value;
         var (clock, from) = (Stopwatch.StartNew(), At());
-        Thread.Sleep(6000);
+        var trace = "";
+        for (var i = 0; i < 12; i++) { Thread.Sleep(500); trace += FormattableString.Invariant($" {clock.Elapsed.TotalSeconds:0.0}:{At() - from:0.0}"); }
+        Console.WriteLine("  clock and position:" + trace);
         var to = At();
         return (to - from) / clock.Elapsed.TotalSeconds;
     }
