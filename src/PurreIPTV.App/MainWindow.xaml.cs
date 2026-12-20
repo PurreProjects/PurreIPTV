@@ -203,14 +203,26 @@ public partial class MainWindow : Window
     protected override void OnPreviewKeyDown(KeyEventArgs e)
     {
         base.OnPreviewKeyDown(e);
+        HandleKey(e);
+    }
+
+    /// <summary>Also called by the controls that float over a film, which are a window of their own.</summary>
+    public void HandleKey(KeyEventArgs e)
+    {
         if (e.OriginalSource is TextBox || Keyboard.Modifiers != ModifierKeys.None) return;
         var player = model.Player;
         var watching = model.IsPlayer || model.IsLive;
         // Space and the arrows keep their normal meaning on buttons and in lists until you are in the player.
-        var free = model.IsPlayer || fullScreen;
+        // The same goes for the row of episodes.
+        var film = model.IsPlayer && !model.Watch.IsTrayOpen;
+        var free = film || fullScreen && !model.IsPlayer;
         e.Handled = true;
         switch (e.Key)
         {
+            case Key.Escape or Key.E when model.Watch.IsTrayOpen: model.Watch.CloseTray(); break;
+            case Key.E when film: model.Watch.OpenTray(); break;
+            case Key.S when film: Film.SkipIntro(); break;
+            case Key.Tab when film && IsActive: Film.FocusControls(); break;
             case Key.Escape when fullScreen: IsFullScreen = false; break;
             case Key.Escape when mini: IsMini = false; break;
             case Key.Escape when model.IsSeveral: model.Screen = Screen.Live; break;
@@ -218,13 +230,13 @@ public partial class MainWindow : Window
             case Key.Escape when model.Watch.Detail is not null: model.Watch.CloseDetail(); break;
             case Key.F or Key.F11 when watching: IsFullScreen = !IsFullScreen; break;
             case Key.M when watching: player.IsMuted = !player.IsMuted; break;
-            case Key.Space when model.IsPlayer: player.TogglePause(); break;
-            case Key.Home when model.IsPlayer: player.Seek(0); break;
-            case Key.OemComma when model.IsPlayer: player.Speed -= 0.25; break;
-            case Key.OemPeriod when model.IsPlayer: player.Speed += 0.25; break;
-            case Key.I when model.IsPlayer: Film.ToggleInfo(); break;
-            case Key.Left when model.IsPlayer: player.Seek(player.Position - 10); break;
-            case Key.Right when model.IsPlayer: player.Seek(player.Position + 10); break;
+            case Key.Space when film: player.TogglePause(); break;
+            case Key.Home when film: player.Seek(0); break;
+            case Key.OemComma when film: player.Speed -= 0.25; break;
+            case Key.OemPeriod when film: player.Speed += 0.25; break;
+            case Key.I when film: Film.ToggleInfo(); break;
+            case Key.Left when film: player.Seek(player.Position - 10); break;
+            case Key.Right when film: player.Seek(player.Position + 10); break;
             case Key.Up when free: player.Volume += 5; break;
             case Key.Down when free: player.Volume -= 5; break;
             case Key.PageUp when model.IsLive: Live.Step(-1); break;

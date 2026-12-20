@@ -1,0 +1,132 @@
+<Window x:Class="PurreIPTV.App.Views.PlayerControls"
+        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:s="clr-namespace:PurreIPTV.App.Services" xmlns:c="clr-namespace:PurreIPTV.App.Controls"
+        Title="Player controls" WindowStyle="None" AllowsTransparency="True" Background="Transparent" ShowInTaskbar="False" ShowActivated="False"
+        ResizeMode="NoResize" Foreground="White" FontFamily="{StaticResource AppFont}" FontSize="16" UseLayoutRounding="True">
+  <Window.Resources>
+    <Style x:Key="Labelled" TargetType="Button" BasedOn="{StaticResource Flat}">
+      <Setter Property="Background" Value="#01000000" />
+      <Setter Property="Padding" Value="12,0" />
+      <Style.Triggers><Trigger Property="IsMouseOver" Value="True"><Setter Property="Background" Value="#33FFFFFF" /></Trigger></Style.Triggers>
+    </Style>
+    <Style x:Key="IconOnly" TargetType="Button" BasedOn="{StaticResource Round}">
+      <Setter Property="Background" Value="#01000000" />
+      <Style.Triggers><Trigger Property="IsMouseOver" Value="True"><Setter Property="Background" Value="#33FFFFFF" /></Trigger></Style.Triggers>
+    </Style>
+    <Style x:Key="Disc" TargetType="Button" BasedOn="{StaticResource Flat}">
+      <Setter Property="Background" Value="#B32A1422" />
+      <Setter Property="Width" Value="76" />
+      <Setter Property="Height" Value="76" />
+      <Setter Property="Padding" Value="0" />
+      <Setter Property="FontSize" Value="18" />
+      <Setter Property="FontWeight" Value="Bold" />
+      <Setter Property="c:Ui.Corner" Value="38" />
+    </Style>
+    <Style x:Key="Icon" TargetType="TextBlock">
+      <Setter Property="FontFamily" Value="{StaticResource Icons}" />
+      <Setter Property="FontWeight" Value="Normal" />
+      <Setter Property="FontSize" Value="18" />
+      <Setter Property="VerticalAlignment" Value="Center" />
+      <Setter Property="Margin" Value="0,0,9,0" />
+    </Style>
+  </Window.Resources>
+  <Grid>
+    <!-- Hidden by making it see-through: the clicks then reach the picture, and a screen reader still finds the buttons. -->
+    <Grid x:Name="Controls">
+      <Grid.RowDefinitions><RowDefinition Height="Auto" /><RowDefinition /><RowDefinition Height="Auto" /></Grid.RowDefinitions>
+
+      <Border Padding="26,20,26,60">
+        <Border.Background>
+          <LinearGradientBrush StartPoint="0,0" EndPoint="0,1">
+            <GradientStop Color="#D91F0E19" /><GradientStop Color="#001F0E19" Offset="1" />
+          </LinearGradientBrush>
+        </Border.Background>
+        <DockPanel>
+          <Button x:Name="BackButton" Style="{StaticResource IconOnly}" FontSize="22" Content="&#xE72B;" Click="OnBack" AutomationProperties.Name="Back" ToolTip="Back (Esc)" />
+          <StackPanel Margin="14,0,0,0" VerticalAlignment="Center">
+            <TextBlock FontSize="26" FontWeight="ExtraBold" TextTrimming="CharacterEllipsis" Text="{Binding Watch.PlayingTitle}" />
+            <TextBlock FontSize="17" Foreground="{StaticResource PeachText}" TextTrimming="CharacterEllipsis" Text="{Binding Watch.PlayingSubtitle}"
+                       Visibility="{Binding Watch.PlayingSubtitle, Converter={x:Static s:VisibleWhen.Instance}}" />
+          </StackPanel>
+        </DockPanel>
+      </Border>
+
+      <StackPanel x:Name="Centre" Grid.RowSpan="3" Orientation="Horizontal" HorizontalAlignment="Center" VerticalAlignment="Center">
+        <Button Style="{StaticResource Disc}" Content="-10 s" Click="OnRewind" AutomationProperties.Name="Back 10 seconds" ToolTip="Back 10 seconds (Left)" />
+        <Button Style="{StaticResource Disc}" Width="108" Height="108" c:Ui.Corner="54" Margin="34,0" Background="White" Foreground="{StaticResource Plum}"
+                Click="OnPause" AutomationProperties.Name="Play or pause" ToolTip="Play or pause (Space)">
+          <TextBlock FontFamily="{StaticResource Icons}" FontWeight="Normal" FontSize="42"><TextBlock.Style><Style TargetType="TextBlock"><Setter Property="Text" Value="&#xE768;" />
+            <Style.Triggers><DataTrigger Binding="{Binding Player.IsPlaying}" Value="True"><Setter Property="Text" Value="&#xE769;" /></DataTrigger></Style.Triggers></Style></TextBlock.Style></TextBlock>
+        </Button>
+        <Button Style="{StaticResource Disc}" Content="+10 s" Click="OnForward" AutomationProperties.Name="Forward 10 seconds" ToolTip="Forward 10 seconds (Right)" />
+      </StackPanel>
+
+      <Border x:Name="Bottom" Grid.Row="2" Padding="26,70,26,16">
+        <Border.Background>
+          <LinearGradientBrush StartPoint="0,0" EndPoint="0,1">
+            <GradientStop Color="#001F0E19" /><GradientStop Color="#E61F0E19" Offset="0.65" />
+          </LinearGradientBrush>
+        </Border.Background>
+        <StackPanel>
+          <DockPanel Margin="12,0">
+            <TextBlock MinWidth="58" VerticalAlignment="Center" FontWeight="SemiBold" Text="{Binding Player.PositionText}" />
+            <TextBlock DockPanel.Dock="Right" MinWidth="58" TextAlignment="Right" VerticalAlignment="Center" FontWeight="SemiBold" Text="{Binding Player.DurationText}" />
+            <Slider x:Name="Seek" Maximum="{Binding Player.Duration}" SmallChange="10" LargeChange="60" ValueChanged="OnSeek" AutomationProperties.Name="Position"
+                    Thumb.DragStarted="OnDragStart" Thumb.DragCompleted="OnDragEnd" MouseMove="OnSeekHover" MouseLeave="OnSeekLeave" />
+          </DockPanel>
+          <DockPanel x:Name="Buttons" Margin="0,8,0,0" LastChildFill="False">
+            <Button Style="{StaticResource Labelled}" Click="OnEpisodes" AutomationProperties.Name="Episodes" ToolTip="Episodes (E)"
+                    Visibility="{Binding Watch.HasSeason, Converter={x:Static s:VisibleWhen.Instance}}">
+              <StackPanel Orientation="Horizontal"><TextBlock Style="{StaticResource Icon}" Text="&#xE8FD;" /><TextBlock Text="Episodes" /></StackPanel>
+            </Button>
+            <Button Style="{StaticResource Labelled}" Click="OnNext" AutomationProperties.Name="Next episode" Visibility="{Binding Watch.HasNext, Converter={x:Static s:VisibleWhen.Instance}}">
+              <StackPanel Orientation="Horizontal"><TextBlock Style="{StaticResource Icon}" Text="&#xE893;" /><TextBlock Text="Next episode" /></StackPanel>
+            </Button>
+            <Button x:Name="Tracks" Style="{StaticResource Labelled}" Click="OnTracks" AutomationProperties.Name="Sound and subtitles">
+              <StackPanel Orientation="Horizontal"><TextBlock Style="{StaticResource Icon}" Text="&#xE7F0;" /><TextBlock Text="Sound and subtitles" /></StackPanel>
+            </Button>
+            <Button x:Name="Speed" Style="{StaticResource Labelled}" Click="OnSpeed" AutomationProperties.Name="Speed" ToolTip="Speed (, and .)">
+              <StackPanel Orientation="Horizontal"><TextBlock Text="Speed" /><TextBlock Margin="7,0,0,0" Foreground="{StaticResource PeachText}" Text="{Binding Player.SpeedText}" /></StackPanel>
+            </Button>
+            <Button DockPanel.Dock="Right" Style="{StaticResource IconOnly}" Content="&#xE740;" Click="OnFullScreen" AutomationProperties.Name="Full screen" ToolTip="Full screen (F)" />
+            <Button DockPanel.Dock="Right" Style="{StaticResource IconOnly}" Content="&#xE8A7;" Click="OnMini" AutomationProperties.Name="Small window on top" ToolTip="Small window on top" />
+            <Button x:Name="More" DockPanel.Dock="Right" Style="{StaticResource IconOnly}" Content="&#xE712;" Click="OnMore" AutomationProperties.Name="More player settings" ToolTip="Picture and timing" />
+            <Slider DockPanel.Dock="Right" Width="96" Margin="0,0,6,0" VerticalAlignment="Center" Maximum="100" Value="{Binding Player.Volume}" AutomationProperties.Name="Volume" />
+            <Button DockPanel.Dock="Right" Style="{StaticResource Sound}" Background="#01000000" Click="OnMute" />
+          </DockPanel>
+        </StackPanel>
+      </Border>
+    </Grid>
+
+    <Popup x:Name="TimeTip" AllowsTransparency="True" Placement="Relative" PlacementTarget="{Binding ElementName=Seek}" VerticalOffset="-36" IsHitTestVisible="False">
+      <Border Background="White" CornerRadius="6" Padding="8,4"><TextBlock x:Name="TimeTipText" Foreground="{StaticResource Plum}" FontSize="14" FontWeight="Bold" /></Border>
+    </Popup>
+
+    <Border x:Name="Info" HorizontalAlignment="Right" VerticalAlignment="Top" Margin="26,96,38,0" MaxWidth="520" Padding="20,14,14,16" CornerRadius="10" Background="#E62A1422" Visibility="Collapsed">
+      <DockPanel>
+        <Button DockPanel.Dock="Right" Style="{StaticResource IconOnly}" VerticalAlignment="Top" Margin="12,-6,0,0" Content="&#xE711;" FontSize="14" Click="OnInfoClose" AutomationProperties.Name="Close stream info" />
+        <TextBlock x:Name="InfoText" FontSize="14" LineHeight="21" TextWrapping="Wrap" AutomationProperties.AutomationId="StreamInfo" />
+      </DockPanel>
+    </Border>
+
+    <!-- These stay when the rest is hidden. -->
+    <StackPanel x:Name="Offers" HorizontalAlignment="Right" VerticalAlignment="Bottom">
+      <Button x:Name="SkipIntro" Style="{StaticResource Primary}" Height="54" FontSize="18" Padding="26,0" HorizontalAlignment="Right" Content="Skip intro" ToolTip="Skip intro (S)" Click="OnSkipIntro" Visibility="Collapsed" />
+      <Border x:Name="Skipped" Background="#E62A1422" CornerRadius="10" Padding="20,10,10,10" Visibility="Collapsed">
+        <StackPanel Orientation="Horizontal">
+          <TextBlock VerticalAlignment="Center" FontWeight="Bold" Text="{Binding Watch.SkippedText}" />
+          <Button Style="{StaticResource Flat}" Margin="18,0,0,0" Padding="14,0" Content="-10 s" Click="OnSkipLess" AutomationProperties.Name="Skip 10 seconds less" ToolTip="Skip 10 seconds less" />
+          <Button Style="{StaticResource Flat}" Margin="8,0,0,0" Padding="14,0" Content="+10 s" Click="OnSkipMore" AutomationProperties.Name="Skip 10 seconds more" ToolTip="Skip 10 seconds more" />
+          <Button Style="{StaticResource Primary}" Margin="8,0,0,0" Content="Remember for this season" Click="OnSkipRemember" />
+          <Button Style="{StaticResource IconOnly}" FontSize="14" Content="&#xE711;" Click="OnSkipDone" AutomationProperties.Name="Close" ToolTip="Close" />
+        </StackPanel>
+      </Border>
+      <StackPanel x:Name="UpNext" Orientation="Horizontal" Visibility="Collapsed">
+        <Button Style="{StaticResource Flat}" Height="54" Background="#E64A2A3D" Margin="0,0,10,0" Content="Watch the credits" Click="OnCredits" />
+        <Button Style="{StaticResource Primary}" Height="54" FontSize="18" Padding="26,0" Click="OnNext" AutomationProperties.AutomationId="NextNow" AutomationProperties.Name="{Binding Text, ElementName=UpNextText}">
+          <StackPanel Orientation="Horizontal"><TextBlock Style="{StaticResource Icon}" Text="&#xE893;" /><TextBlock x:Name="UpNextText" /></StackPanel>
+        </Button>
+      </StackPanel>
+    </StackPanel>
+  </Grid>
+</Window>
