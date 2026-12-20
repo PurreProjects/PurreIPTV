@@ -32,6 +32,15 @@ public sealed class UserState
     public HashSet<string> MyList { get; set; } = [];
     public Dictionary<string, Progress> Progress { get; set; } = [];
 
+    /// <summary>Episodes seen to the end.</summary>
+    public HashSet<string> Watched { get; set; } = [];
+    /// <summary>The intro of a season, by <see cref="SeasonKey"/>.</summary>
+    public Dictionary<string, IntroMark> Intros { get; set; } = [];
+    /// <summary>How many seconds before the end the credits of a season start.</summary>
+    public Dictionary<string, double> Credits { get; set; } = [];
+
+    public static string SeasonKey(Episode episode) => $"{episode.SeriesId}|{episode.Season}";
+
     /// <summary>Remembers a position. Nearly finished counts as watched and is dropped.</summary>
     public void SaveProgress(Playable item, double seconds, double duration, DateTimeOffset now)
     {

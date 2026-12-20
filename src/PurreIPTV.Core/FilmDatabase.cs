@@ -19,6 +19,7 @@ public sealed class FilmDatabase(HttpClient http, string key)
     {
         using var found = await SearchAsync(title.IsSeries, title.Name, title.Year, cancel);
         if (Best(found, title.IsSeries, title.Name) is not { } hit || Text(hit, "id") is not { Length: > 0 } id) return;
+        title.DatabaseId = id;
         using var answer = await GetAsync($"{(title.IsSeries ? "tv" : "movie")}/{id}?append_to_response=credits,videos", cancel);
         if (answer is null) return;
         var root = answer.RootElement;
@@ -33,6 +34,27 @@ public sealed class FilmDatabase(HttpClient http, string key)
         }
         if (title.Trailer.Length == 0 && root.TryGetProperty("videos", out var videos))
             title.Trailer = List(videos, "results").Where(v => Text(v, "site") == "YouTube" && Text(v, "type") == "Trailer").Select(v => Xtream.YouTubeId(Text(v, "key"))).FirstOrDefault() ?? "";
+    }
+
+    /// <summary>Adds names, pictures and descriptions to the episodes of one season, where they are missing.</summary>
+    public async Task FillSeasonAsync(Title title, int season, CancellationToken cancel = default)
+    {
+        if (title.DatabaseId is null)
+        {
+            using var found = await SearchAsync(true, title.Name, title.Year, cancel);
+            if (Best(found, true, title.Name) is not { } hit || Text(hit, "id") is not { Length: > 0 } id) return;
+            title.DatabaseId = id;
+        }
+        using var answer = await GetAsync($"tv/{title.DatabaseId}/season/{season}", cancel);
+        if (answer is null) return;
+        foreach (var item in List(answer.RootElement, "episodes"))
+        {
+            if (!int.TryParse(Text(item, "episode_number"), out var number) || title.Episodes.FirstOrDefault(e => e.Season == season && e.Number == number) is not { } episode) continue;
+            if (episode.FoundName.Length == 0) episode.FoundName = Text(item, "name");
+            if (episode.Plot.Length == 0) episode.Plot = Text(item, "overview");
+            if (episode.Picture.Length == 0 && Text(item, "still_path") is { Length: > 1 } path) episode.Picture = Images + path;
+            if (episode.Minutes is null && int.TryParse(Text(item, "runtime"), out var minutes) && minutes > 0) episode.Minutes = minutes;
+        }
     }
 
     private Task<JsonDocument?> SearchAsync(bool isSeries, string name, int? year, CancellationToken cancel) => GetAsync(

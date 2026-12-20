@@ -70,6 +70,10 @@ public sealed class Player : Observable
     public bool IsLoading => State == PlayState.Loading;
     public bool HasFailed => State == PlayState.Failed;
     public bool ShowPicture => State is PlayState.Playing or PlayState.Paused;
+    /// <summary>The named parts of the file, when it has any.</summary>
+    public IReadOnlyList<Chapter> Chapters { get; private set; } = [];
+    private bool askedChapters;
+
     public string Message { get => message; private set => Set(ref message, value); }
     public double Position { get => position; private set { if (Set(ref position, value)) Raise(nameof(PositionText)); } }
     public double Duration { get => duration; private set { if (Set(ref duration, value)) Raise(nameof(DurationText)); } }
@@ -145,6 +149,8 @@ public sealed class Player : Observable
         IsLive = live;
         Host = host;
         retries = 0;
+        Chapters = [];
+        askedChapters = false;
         startAt = fromSeconds;
         Position = fromSeconds;
         Duration = 0;
@@ -274,7 +280,7 @@ public sealed class Player : Observable
         {
             LibVLCSharp.Shared.Core.Initialize();
             vlc = new LibVLC("--no-video-title-show", "--quiet");
-            vlc.SetUserAgent("PurreIPTV", "PurreIPTV/0.5");
+            vlc.SetUserAgent("PurreIPTV", "PurreIPTV/0.6");
             mp = new MediaPlayer(vlc) { EnableMouseInput = false, EnableKeyInput = false, EnableHardwareDecoding = true };
             mp.Playing += (_, _) => OnUi(() =>
             {
@@ -330,6 +336,7 @@ public sealed class Player : Observable
         if (mp is null || IsLive) return;
         // Right after a jump VLC still reports the old position for a moment.
         if (DateTime.UtcNow - seekedAt < TimeSpan.FromMilliseconds(700)) return;
+        if (!askedChapters && ShowPicture && DateTime.UtcNow - playingSince > TimeSpan.FromSeconds(1)) AskChapters();
         if (mp.Length > 0) Duration = mp.Length / 1000.0;
         if (mp.Time > 0) Position = mp.Time / 1000.0;
         // VLC needs a moment to settle after a start, a jump or a new speed, so that part isn't counted.
@@ -356,6 +363,17 @@ public sealed class Player : Observable
             mp.CropGeometry = size == PictureSize.Fill ? shape : null;
             mp.SetSpuDelay((long)(text * 1_000_000));
             mp.SetAudioDelay((long)(sound * 1_000_000));
+        });
+    }
+
+    private void AskChapters()
+    {
+        askedChapters = true;
+        var id = request;
+        commands.Add(() =>
+        {
+            var found = mp?.FullChapterDescriptions(-1).Select(c => new Chapter(c.Name ?? "", c.TimeOffset / 1000.0, c.Duration / 1000.0)).ToList() ?? [];
+            ui.BeginInvoke(() => { if (id == request) Chapters = found; });
         });
     }
 

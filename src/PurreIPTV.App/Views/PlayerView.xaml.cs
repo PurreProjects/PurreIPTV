@@ -1,253 +1,166 @@
 using System.ComponentModel;
 using System.Windows;
 using System.Windows.Controls;
-using System.Windows.Controls.Primitives;
 using System.Windows.Input;
+using System.Windows.Media;
 using System.Windows.Threading;
 using PurreIPTV.App.Services;
 using PurreIPTV.App.ViewModels;
 
 namespace PurreIPTV.App.Views;
 
+/// <summary>The picture of a film, and the row of episodes under it. The controls float above, in <see cref="PlayerControls"/>.</summary>
 public partial class PlayerView : UserControl
 {
-    private readonly DispatcherTimer idle = new() { Interval = TimeSpan.FromSeconds(3) };
+    private const double CardWidth = 308;
+
     private readonly DispatcherTimer keep = new() { Interval = TimeSpan.FromSeconds(15) };
-    private readonly DispatcherTimer click = new();
-    private readonly DispatcherTimer facts = new() { Interval = TimeSpan.FromSeconds(1) };
-    private bool fullScreen, dragging, following;
+    private PlayerControls? controls;
+    private bool mini;
+    private int shownSeason = -1;
 
     public PlayerView()
     {
         InitializeComponent();
-        idle.Tick += (_, _) => Rest();
         // Remember the position now and then, in case the computer is switched off.
         keep.Tick += (_, _) => { Model.Watch.KeepPosition(); Model.Save(); };
-        IsVisibleChanged += (_, _) => { keep.IsEnabled = IsVisible; if (!IsVisible) HideInfo(); };
-        Host.PointerMoved += Wake;
-        // One click pauses, two clicks change to full screen, so a click waits to see if another follows.
-        click.Interval = TimeSpan.FromMilliseconds(GetDoubleClickTime());
-        click.Tick += (_, _) => { click.Stop(); Model.Player.TogglePause(); };
-        Host.Clicked += () => { if (!mini) click.Start(); };
-        Host.DoubleClicked += () => { click.Stop(); ToggleFullScreen(); };
-        Host.Wheel += step => { Model.Player.Volume += step * 5; Wake(); };
-        facts.Tick += (_, _) => InfoText.Text = Model.Player.Describe();
-        MouseMove += (_, _) => Wake();
-        DataContextChanged += (_, _) => { Model.Player.PropertyChanged += OnPlayerChanged; ShowPicture(); };
+        IsVisibleChanged += (_, _) => { keep.IsEnabled = IsVisible; ShowControls(); };
+        Host.PointerMoved += () => controls?.PointerMoved();
+        Host.Clicked += () => { if (Model.Watch.IsTrayOpen) Model.Watch.CloseTray(); else if (!mini) controls?.Clicked(); };
+        Host.DoubleClicked += ToggleFullScreen;
+        Host.Wheel += step => controls?.Wheel(step);
+        Host.LayoutUpdated += (_, _) => PlaceControls();
+        MouseMove += (_, _) => controls?.PointerMoved();
+        DataContextChanged += (_, _) =>
+        {
+            Model.Player.PropertyChanged += (_, e) => { if (e.PropertyName == nameof(Player.ShowPicture)) ShowPicture(); };
+            Model.Watch.PropertyChanged += OnWatchChanged;
+            ShowPicture();
+        };
     }
 
     private MainModel Model => (MainModel)DataContext;
+    private MainWindow Main => (MainWindow)Window.GetWindow(this);
 
-    public bool IsFullScreen
-    {
-        get => fullScreen;
-        set { fullScreen = value; Wake(); }
-    }
+    public bool IsFullScreen { set => Wake(); }
 
     /// <summary>In the small window only the picture is left.</summary>
-    public bool IsMini { get => mini; set { mini = value; Host.DragsWindow = value; Wake(); } }
-    private bool mini;
-
-    public void Wake()
+    public bool IsMini
     {
-        idle.Stop();
-        Host.HidePointer = false;
-        Bar.Visibility = mini ? Visibility.Collapsed : Visibility.Visible;
-        if (fullScreen) idle.Start();
+        get => mini;
+        set { mini = value; Host.DragsWindow = value; if (value) Model.Watch.CloseTray(); ShowControls(); }
     }
 
-    private void Rest()
-    {
-        idle.Stop();
-        if (!fullScreen || Bar.IsMouseOver || dragging || facts.IsEnabled || menuOpen || UpNext.IsVisible || !Model.Player.IsPlaying) return;
-        Bar.Visibility = Visibility.Collapsed;
-        Host.HidePointer = true;
-    }
+    public void Wake() { if (controls is { IsVisible: true }) controls.Wake(); }
+    public void ToggleInfo() => controls?.ToggleInfo();
+    public void SkipIntro() => controls?.SkipTheIntro();
 
-    private void OnPlayerChanged(object? sender, PropertyChangedEventArgs e)
+    /// <summary>Takes the keyboard to the floating controls, which Tab cannot reach from here.</summary>
+    public void FocusControls()
     {
-        if (e.PropertyName == nameof(Player.ShowPicture)) ShowPicture();
-        if (e.PropertyName is nameof(Player.Position) or nameof(Player.Duration) && !dragging)
-        {
-            following = true;
-            Seek.Value = Model.Player.Position;
-            following = false;
-            ShowUpNext();
-        }
-    }
-
-    private void ShowUpNext()
-    {
-        var left = Model.Watch.Countdown;
-        if (left is { } seconds) UpNextText.Text = seconds > 0 ? $"Next episode in {seconds} s" : "Next episode";
-        var show = left is not null ? Visibility.Visible : Visibility.Collapsed;
-        if (UpNext.Visibility == show) return;
-        UpNext.Visibility = show;
-        Wake();
-    }
-
-    private void OnCredits(object sender, RoutedEventArgs e)
-    {
-        Model.Watch.CancelNext();
-        ShowUpNext();
+        if (controls is not { IsVisible: true }) return;
+        controls.Activate();
+        controls.MoveFocus(new TraversalRequest(FocusNavigationDirection.First));
     }
 
     private void ShowPicture() => Host.Visibility = Model.Player.ShowPicture && !Model.Player.IsLive ? Visibility.Visible : Visibility.Hidden;
 
-    private void OnDragStart(object sender, DragStartedEventArgs e) => dragging = true;
+    // ---- the floating controls
 
-    private void OnDragEnd(object sender, DragCompletedEventArgs e)
+    private void ShowControls()
     {
-        dragging = false;
-        Model.Player.Seek(Seek.Value);
-    }
-
-    private void OnSeek(object sender, RoutedPropertyChangedEventArgs<double> e)
-    {
-        if (!following && !dragging) Model.Player.Seek(e.NewValue);
-    }
-
-    private void OnSeekHover(object sender, MouseEventArgs e)
-    {
-        var width = Seek.ActualWidth - 16;
-        if (Model.Player.Duration <= 0 || width <= 0) return;
-        var x = e.GetPosition(Seek).X;
-        TimeTipText.Text = Player.Clock(Math.Clamp((x - 8) / width, 0, 1) * Model.Player.Duration);
-        TimeTip.HorizontalOffset = x - 24;
-        TimeTip.IsOpen = true;
-    }
-
-    private void OnSeekLeave(object sender, MouseEventArgs e) => TimeTip.IsOpen = false;
-
-    public void ToggleInfo()
-    {
-        if (facts.IsEnabled) { HideInfo(); return; }
-        InfoText.Text = Model.Player.Describe();
-        Info.Visibility = Visibility.Visible;
-        facts.Start();
-        Wake();
-    }
-
-    private void HideInfo()
-    {
-        facts.Stop();
-        Info.Visibility = Visibility.Collapsed;
-    }
-
-    private void OnInfoClose(object sender, RoutedEventArgs e) => HideInfo();
-
-    private bool menuOpen;
-
-    private ContextMenu Menu(UIElement button)
-    {
-        var menu = new ContextMenu { PlacementTarget = button, Placement = PlacementMode.Top };
-        menu.Opened += (_, _) => menuOpen = true;
-        menu.Closed += (_, _) => { menuOpen = false; Wake(); };
-        return menu;
-    }
-
-    private static MenuItem Choice(string text, bool on, Action choose)
-    {
-        var item = new MenuItem { Header = text, IsChecked = on };
-        item.Click += (_, _) => choose();
-        return item;
-    }
-
-    private static MenuItem Heading(string text) => new() { Header = text, IsEnabled = false };
-
-    private void OnSpeed(object sender, RoutedEventArgs e)
-    {
-        var menu = Menu(Speed);
-        foreach (var speed in new[] { 2, 1.75, 1.5, 1.25, 1, 0.75, 0.5 })
-            menu.Items.Add(Choice(speed == 1 ? "Normal" : FormattableString.Invariant($"{speed:0.##}x"), Model.Player.Speed == speed, () => Model.Player.Speed = speed));
-        menu.IsOpen = true;
-    }
-
-    private void OnEpisodes(object sender, RoutedEventArgs e)
-    {
-        var menu = Menu(Episodes);
-        foreach (var episode in Model.Watch.Season)
-            menu.Items.Add(Choice(new EpisodeRow(episode, 0).Label, episode.Id == Model.Player.Current?.Id, () => Model.Watch.PlayEpisode(episode, Host)));
-        menu.IsOpen = true;
-    }
-
-    private void OnMore(object sender, RoutedEventArgs e)
-    {
-        var player = Model.Player;
-        var menu = Menu(More);
-        menu.Items.Add(Heading("Picture"));
-        foreach (var (text, size) in new[] { ("Whole picture", PictureSize.Fit), ("Fill the window", PictureSize.Fill), ("16:9", PictureSize.Wide), ("4:3", PictureSize.Classic) })
-            menu.Items.Add(Choice(text, player.Picture == size, () => player.Picture = size));
-        AddTiming("Subtitles", () => player.SubtitleDelay, v => player.SubtitleDelay = v, 0.5);
-        AddTiming("Sound", () => player.AudioDelay, v => player.AudioDelay = v, 0.1);
-        menu.Items.Add(Heading("Window"));
-        menu.Items.Add(Choice("Small window on top", false, () => ((MainWindow)Window.GetWindow(this)).IsMini = true));
-        menu.Items.Add(Heading("Help"));
-        menu.Items.Add(Choice("Stream info", facts.IsEnabled, ToggleInfo));
-        menu.IsOpen = true;
-
-        void AddTiming(string name, Func<double> get, Action<double> set, double step)
+        if (IsVisible && !mini && !Model.Watch.IsTrayOpen)
         {
-            var heading = Heading("");
-            void Show() => heading.Header = get() == 0 ? $"{name}: in time" : $"{name}: {Math.Abs(get()):0.0} s {(get() > 0 ? "later" : "earlier")}";
-            Show();
-            menu.Items.Add(heading);
-            foreach (var (text, change) in new[] { ("Earlier", -step), ("Later", step) })
+            if (controls is null)
             {
-                // Stays open, because timing takes a few tries.
-                var item = Choice($"{text} by {step:0.0} s", false, () => { set(get() + change); Show(); });
-                item.StaysOpenOnClick = true;
-                menu.Items.Add(item);
+                controls = new PlayerControls(this) { Owner = Main, Width = 800, Height = 450 };
+                controls.Owner.LocationChanged += (_, _) => PlaceControls();
             }
+            PlaceControls();
+            controls.Show();
+        }
+        else if (controls is { IsVisible: true })
+        {
+            var wasActive = controls.IsActive;
+            controls.Hide();
+            Host.HidePointer = false;
+            if (wasActive && Main.IsVisible) Main.Activate();
         }
     }
 
-    private void OnTracks(object sender, RoutedEventArgs e)
+    public void PlaceControls()
     {
-        var menu = Menu(Tracks);
-        Add("Audio", Model.Player.AudioTracks(), Model.Player.SetAudioTrack);
-        Add("Subtitles", Model.Player.Subtitles(), Model.Player.SetSubtitle);
-        menu.Items.Add(Choice("Open a subtitle file", false, () =>
-        {
-            var dialog = new Microsoft.Win32.OpenFileDialog { Title = "Open subtitles", Filter = "Subtitles|*.srt;*.ass;*.ssa;*.sub;*.vtt|All files|*.*" };
-            if (dialog.ShowDialog() == true) Model.Player.AddSubtitleFile(dialog.FileName);
-        }));
-        menu.IsOpen = true;
+        if (controls is null || !IsVisible || PresentationSource.FromVisual(Host) is not { CompositionTarget: { } target } || Main.WindowState == WindowState.Minimized) return;
+        var size = target.TransformToDevice.Transform(new Vector(Host.ActualWidth, Host.ActualHeight));
+        if (size.X >= 1 && size.Y >= 1) controls.MoveTo(Host.PointToScreen(new Point()), new Size(size.X, size.Y));
+    }
 
-        void Add(string heading, IReadOnlyList<MediaTrack> tracks, Action<int> choose)
+    // ---- the episodes
+
+    private void OnWatchChanged(object? sender, PropertyChangedEventArgs e)
+    {
+        var watch = Model.Watch;
+        if (e.PropertyName == nameof(WatchModel.IsTrayOpen))
         {
-            menu.Items.Add(new MenuItem { Header = tracks.Count > 0 ? heading : $"{heading}: none", IsEnabled = false });
-            foreach (var track in tracks)
+            Tray.Visibility = watch.IsTrayOpen ? Visibility.Visible : Visibility.Collapsed;
+            shownSeason = -1;
+            ShowControls();
+            if (watch.IsTrayOpen) Main.Activate();
+        }
+        if (e.PropertyName == nameof(WatchModel.TrayCount) && watch.IsTrayOpen)
+        {
+            var season = watch.TraySeasons.FirstOrDefault(s => s.IsCurrent)?.Number ?? 0;
+            // Stay in place when only the pictures arrived.
+            if (season == shownSeason) return;
+            shownSeason = season;
+            var episodes = watch.TrayEpisodes.ToList();
+            var playing = Math.Max(0, episodes.FindIndex(x => x.IsPlaying));
+            Dispatcher.BeginInvoke(DispatcherPriority.Loaded, () =>
             {
-                var item = new MenuItem { Header = new TextBlock { Text = track.Name }, IsChecked = track.IsActive };
-                item.Click += (_, _) => choose(track.Id);
-                menu.Items.Add(item);
-            }
+                Scroll(Row)?.ScrollToHorizontalOffset(playing * CardWidth);
+                var place = watch.TraySeasons.ToList().FindIndex(s => s.IsCurrent);
+                if (place >= 0) (Seasons.ItemContainerGenerator.ContainerFromIndex(place) as FrameworkElement)?.BringIntoView();
+            });
         }
     }
 
-    private void ToggleFullScreen()
+    private static ScrollViewer? Scroll(DependencyObject o) =>
+        o as ScrollViewer ?? (VisualTreeHelper.GetChildrenCount(o) > 0 ? Scroll(VisualTreeHelper.GetChild(o, 0)) : null);
+
+    private void OnSideways(object sender, MouseWheelEventArgs e)
     {
-        var window = (MainWindow)Window.GetWindow(this);
-        if (mini) window.IsMini = false;
-        else window.IsFullScreen = !window.IsFullScreen;
+        if (Scroll((DependencyObject)sender) is not { } scroll) return;
+        scroll.ScrollToHorizontalOffset(scroll.HorizontalOffset - Math.Sign(e.Delta) * CardWidth);
+        e.Handled = true;
     }
 
-    private void OnBack(object sender, RoutedEventArgs e)
+    private void MoveRow(int direction)
     {
-        ((MainWindow)Window.GetWindow(this)).IsFullScreen = false;
-        ((MainWindow)Window.GetWindow(this)).IsMini = false;
+        if (Scroll(Row) is not { } scroll) return;
+        var cards = Math.Max(1, Math.Floor(scroll.ViewportWidth / CardWidth));
+        scroll.ScrollToHorizontalOffset(scroll.HorizontalOffset + direction * cards * CardWidth);
+    }
+
+    private void OnTrayLeft(object sender, RoutedEventArgs e) => MoveRow(-1);
+    private void OnTrayRight(object sender, RoutedEventArgs e) => MoveRow(1);
+    private void OnTrayClose(object sender, RoutedEventArgs e) => Model.Watch.CloseTray();
+    private void OnSeason(object sender, RoutedEventArgs e) => Model.Watch.ShowSeason(((SeasonTab)((FrameworkElement)sender).DataContext).Number);
+    private void OnEpisode(object sender, RoutedEventArgs e) => Model.Watch.PlayEpisode(((EpisodeRow)((FrameworkElement)sender).DataContext).Episode, Host);
+
+    // ---- the window
+
+    public void ToggleFullScreen()
+    {
+        if (mini) Main.IsMini = false;
+        else Main.IsFullScreen = !Main.IsFullScreen;
+    }
+
+    public void GoBack()
+    {
+        Main.IsFullScreen = false;
+        Main.IsMini = false;
         Model.Watch.Leave();
     }
 
-    private void OnFullScreen(object sender, RoutedEventArgs e) => ToggleFullScreen();
-    private void OnPause(object sender, RoutedEventArgs e) => Model.Player.TogglePause();
-    private void OnRewind(object sender, RoutedEventArgs e) => Model.Player.Seek(Model.Player.Position - 10);
-    private void OnForward(object sender, RoutedEventArgs e) => Model.Player.Seek(Model.Player.Position + 10);
-    private void OnNext(object sender, RoutedEventArgs e) => Model.Watch.PlayNext(Host);
-    private void OnMute(object sender, RoutedEventArgs e) => Model.Player.IsMuted = !Model.Player.IsMuted;
     private void OnRetry(object sender, RoutedEventArgs e) => Model.Player.Retry();
-
-    [System.Runtime.InteropServices.DllImport("user32.dll")]
-    private static extern uint GetDoubleClickTime();
 }

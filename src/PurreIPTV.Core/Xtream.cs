@@ -197,7 +197,14 @@ public static partial class Xtream
                 else if (parsed.Name.Equals(title.Name, StringComparison.OrdinalIgnoreCase)) name = "";
                 var key = LibraryBuilder.Hash("xtream episode\n" + id);
                 if (title.SoundLanguage.Length == 0 && item.ValueKind == JsonValueKind.Object && item.TryGetProperty("info", out var about)) title.SoundLanguage = Sound(about);
-                if (seen.Add(key)) episodes.Add(new Episode(key, title.Id, title.Name, season, number, name, login.Stream("series", id, EndingOf(item)), title.Poster));
+                if (!seen.Add(key)) continue;
+                var more = item.ValueKind == JsonValueKind.Object && item.TryGetProperty("info", out var i) ? i : default;
+                episodes.Add(new Episode(key, title.Id, title.Name, season, number, name, login.Stream("series", id, EndingOf(item)), title.Poster)
+                {
+                    Picture = Text(more, "movie_image"),
+                    Plot = Text(more, "plot") is { Length: > 0 } plot ? plot : Text(more, "overview"),
+                    Minutes = Number(Text(more, "duration_secs")) is > 60 and var seconds ? seconds / 60 : null,
+                });
             }
         title.Episodes = episodes.OrderBy(e => e.Season).ThenBy(e => e.Number).ToList();
     }

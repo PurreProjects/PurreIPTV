@@ -33,7 +33,7 @@ public sealed class MainModel : Observable
             PooledConnectionLifetime = TimeSpan.FromMinutes(5),
         })
         { Timeout = TimeSpan.FromMinutes(3) };
-        http.DefaultRequestHeaders.UserAgent.ParseAdd("PurreIPTV/0.5");
+        http.DefaultRequestHeaders.UserAgent.ParseAdd("PurreIPTV/0.6");
         loader = new PlaylistLoader(http);
         store = new UserStateStore(Path.Combine(folder, "state.json"));
         State = store.Load();
@@ -161,6 +161,14 @@ public sealed class MainModel : Observable
         if (login is not null && title.RemoteId is not null) await loader.LoadDetailsAsync(title, login, cancel);
         if (database is not null) await database.FillAsync(title, cancel);
         title.HasDetails = true;
+    }
+
+    /// <summary>Adds pictures and descriptions to a season. Returns false when there is nowhere to ask.</summary>
+    public async Task<bool> LoadSeasonAsync(Title title, int season)
+    {
+        if (database is null) return false;
+        await database.FillSeasonAsync(title, season);
+        return true;
     }
 
     // ---- TV guide

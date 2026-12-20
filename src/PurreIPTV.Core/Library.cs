@@ -27,7 +27,16 @@ public sealed record Channel(string Id, int Number, string Name, string Group, s
 }
 
 public sealed record Episode(string Id, string SeriesId, string SeriesName, int Season, int Number, string Name, string Url, string Logo,
-    string? UserAgent = null, string? Referrer = null) : Playable(Id, Name, Url, Logo, UserAgent, Referrer);
+    string? UserAgent = null, string? Referrer = null) : Playable(Id, Name, Url, Logo, UserAgent, Referrer)
+{
+    /// <summary>A picture from the episode. Empty when nobody has one.</summary>
+    public string Picture { get; set; } = "";
+    public string Plot { get; set; } = "";
+    public int? Minutes { get; set; }
+    /// <summary>The name from the film database, for playlists that only give numbers.</summary>
+    public string FoundName { get; set; } = "";
+    public string ShownName => Name.Length > 0 ? Name : FoundName;
+}
 
 public sealed record FilmStream(string Id, string Name, string Url, string Logo,
     string? UserAgent = null, string? Referrer = null) : Playable(Id, Name, Url, Logo, UserAgent, Referrer);
@@ -58,6 +67,8 @@ public sealed record Title(string Id, MediaKind Kind, string Name, int? Year, st
     /// <summary>The provider's own number, when it can tell more about this title on request.</summary>
     public string? RemoteId { get; init; }
     public bool HasDetails { get; set; }
+    /// <summary>The number in the film database, once it has been found.</summary>
+    public string? DatabaseId { get; set; }
     public bool IsSeries => Kind == MediaKind.Series;
 }
 

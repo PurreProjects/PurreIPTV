@@ -1,6 +1,6 @@
 <UserControl x:Class="PurreIPTV.App.Views.PlayerView"
              xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
-             xmlns:c="clr-namespace:PurreIPTV.App.Controls" xmlns:s="clr-namespace:PurreIPTV.App.Services" xmlns:m="clr-namespace:PurreIPTV.App.ViewModels">
+             xmlns:c="clr-namespace:PurreIPTV.App.Controls" xmlns:s="clr-namespace:PurreIPTV.App.Services">
   <Grid Background="Black">
     <Grid.RowDefinitions><RowDefinition /><RowDefinition Height="Auto" /></Grid.RowDefinitions>
     <c:VideoHost x:Name="Host" />
@@ -10,51 +10,76 @@
               Visibility="{Binding Player.HasFailed, Converter={x:Static s:VisibleWhen.Instance}}" />
     </StackPanel>
 
-    <Popup x:Name="TimeTip" AllowsTransparency="True" Placement="Relative" PlacementTarget="{Binding ElementName=Seek}" VerticalOffset="-36" IsHitTestVisible="False">
-      <Border Background="White" CornerRadius="6" Padding="8,4"><TextBlock x:Name="TimeTipText" Foreground="{StaticResource Plum}" FontSize="14" FontWeight="Bold" /></Border>
-    </Popup>
-    <StackPanel x:Name="Bar" Grid.Row="1" Background="{StaticResource Plum}">
-      <DockPanel x:Name="UpNext" Margin="30,14,30,0" Visibility="Collapsed">
-        <Button DockPanel.Dock="Right" Style="{StaticResource Flat}" Margin="10,0,0,0" Background="Transparent" Content="Watch the credits" Click="OnCredits" />
-        <Button DockPanel.Dock="Right" Style="{StaticResource Primary}" Content="Play next now" Click="OnNext" />
-        <TextBlock x:Name="UpNextText" FontSize="20" FontWeight="Bold" VerticalAlignment="Center" />
+    <!-- The episodes, under a smaller picture that keeps playing. -->
+    <StackPanel x:Name="Tray" Grid.Row="1" Background="{StaticResource Plum}" Visibility="Collapsed">
+      <DockPanel Margin="32,14,26,10">
+        <Button DockPanel.Dock="Right" Style="{StaticResource Round}" Background="Transparent" Content="&#xE711;" Click="OnTrayClose" AutomationProperties.Name="Close episodes" ToolTip="Close (Esc)" />
+        <Button DockPanel.Dock="Right" Style="{StaticResource Round}" Margin="8,0,14,0" Content="&#xE76C;" Click="OnTrayRight" AutomationProperties.Name="Later episodes" ToolTip="Later episodes" />
+        <Button DockPanel.Dock="Right" Style="{StaticResource Round}" Margin="20,0,0,0" Content="&#xE76B;" Click="OnTrayLeft" AutomationProperties.Name="Earlier episodes" ToolTip="Earlier episodes" />
+        <TextBlock DockPanel.Dock="Right" VerticalAlignment="Center" Foreground="{StaticResource PeachText}" Text="{Binding Watch.TrayCount}" />
+        <ScrollViewer x:Name="SeasonScroll" HorizontalScrollBarVisibility="Hidden" VerticalScrollBarVisibility="Disabled" PreviewMouseWheel="OnSideways" Focusable="False">
+          <ItemsControl x:Name="Seasons" ItemsSource="{Binding Watch.TraySeasons}">
+            <ItemsControl.ItemsPanel><ItemsPanelTemplate><StackPanel Orientation="Horizontal" /></ItemsPanelTemplate></ItemsControl.ItemsPanel>
+            <ItemsControl.ItemTemplate>
+              <DataTemplate>
+                <Button Content="{Binding Label}" Click="OnSeason">
+                  <Button.Style>
+                    <Style TargetType="Button" BasedOn="{StaticResource Flat}">
+                      <Setter Property="Background" Value="Transparent" />
+                      <Setter Property="Foreground" Value="#C9A3B4" />
+                      <Setter Property="FontSize" Value="26" />
+                      <Setter Property="FontWeight" Value="ExtraBold" />
+                      <Setter Property="Padding" Value="0" />
+                      <Setter Property="Margin" Value="0,0,30,0" />
+                      <Style.Triggers>
+                        <DataTrigger Binding="{Binding IsCurrent}" Value="True"><Setter Property="Foreground" Value="White" /></DataTrigger>
+                        <Trigger Property="IsMouseOver" Value="True"><Setter Property="Foreground" Value="White" /></Trigger>
+                      </Style.Triggers>
+                    </Style>
+                  </Button.Style>
+                </Button>
+              </DataTemplate>
+            </ItemsControl.ItemTemplate>
+          </ItemsControl>
+        </ScrollViewer>
       </DockPanel>
-      <DockPanel x:Name="Info" Margin="30,14,30,0" Visibility="Collapsed">
-        <Button DockPanel.Dock="Right" Style="{StaticResource Round}" VerticalAlignment="Top" Content="&#xE711;" FontSize="14" Click="OnInfoClose" AutomationProperties.Name="Close stream info" />
-        <TextBlock x:Name="InfoText" FontSize="14" LineHeight="21" AutomationProperties.AutomationId="StreamInfo" />
-      </DockPanel>
-      <DockPanel Margin="30,12,30,0">
-        <TextBlock Width="64" VerticalAlignment="Center" Text="{Binding Player.PositionText}" />
-        <TextBlock DockPanel.Dock="Right" Width="64" TextAlignment="Right" VerticalAlignment="Center" Text="{Binding Player.DurationText}" />
-        <Slider x:Name="Seek" Maximum="{Binding Player.Duration}" SmallChange="10" LargeChange="60" ValueChanged="OnSeek" AutomationProperties.Name="Position"
-                Thumb.DragStarted="OnDragStart" Thumb.DragCompleted="OnDragEnd" MouseMove="OnSeekHover" MouseLeave="OnSeekLeave" />
-      </DockPanel>
-      <DockPanel Margin="30,6,30,18">
-        <Button Style="{StaticResource Round}" Content="&#xE72B;" Click="OnBack" AutomationProperties.Name="Back" ToolTip="Back (Esc)" />
-        <StackPanel Orientation="Horizontal" DockPanel.Dock="Right">
-          <Button x:Name="Episodes" Style="{StaticResource Flat}" Content="Episodes" Padding="16,0" Click="OnEpisodes" Visibility="{Binding Watch.HasSeason, Converter={x:Static s:VisibleWhen.Instance}}" />
-          <Button x:Name="Speed" Style="{StaticResource Flat}" Content="{Binding Player.SpeedText}" Padding="0" Width="62" Margin="10,0,0,0" Click="OnSpeed" AutomationProperties.Name="Speed" ToolTip="Speed (, and .)" />
-          <Button x:Name="Tracks" Style="{StaticResource Round}" Content="&#xE7F0;" Margin="10,0,0,0" Click="OnTracks" AutomationProperties.Name="Audio and subtitles" ToolTip="Audio and subtitles" />
-          <Button x:Name="More" Style="{StaticResource Round}" Content="&#xE712;" Margin="10,0,0,0" Click="OnMore" AutomationProperties.Name="More player settings" ToolTip="Picture and timing" />
-          <Button Style="{StaticResource Sound}" Margin="10,0,6,0" Click="OnMute" />
-          <Slider Width="110" VerticalAlignment="Center" Maximum="100" Value="{Binding Player.Volume}" AutomationProperties.Name="Volume" />
-          <Button Style="{StaticResource Round}" Margin="10,0,0,0" Content="&#xE740;" Click="OnFullScreen" AutomationProperties.Name="Full screen" ToolTip="Full screen (F)" />
-        </StackPanel>
-        <StackPanel Orientation="Horizontal" DockPanel.Dock="Right" Margin="20,0">
-          <Button Style="{StaticResource Flat}" Content="-10 s" Padding="14,0" Click="OnRewind" AutomationProperties.Name="Back 10 seconds" />
-          <Button Style="{StaticResource Round}" Background="White" Foreground="{StaticResource Plum}" Margin="10,0" Click="OnPause" AutomationProperties.Name="Play or pause" ToolTip="Play or pause (Space)">
-            <TextBlock><TextBlock.Style><Style TargetType="TextBlock"><Setter Property="Text" Value="&#xE768;" />
-              <Style.Triggers><DataTrigger Binding="{Binding Player.IsPlaying}" Value="True"><Setter Property="Text" Value="&#xE769;" /></DataTrigger></Style.Triggers></Style></TextBlock.Style></TextBlock>
-          </Button>
-          <Button Style="{StaticResource Flat}" Content="+10 s" Padding="14,0" Click="OnForward" AutomationProperties.Name="Forward 10 seconds" />
-          <Button Style="{StaticResource Flat}" Content="Next episode" Margin="10,0,0,0" Click="OnNext" Visibility="{Binding Watch.HasNext, Converter={x:Static s:VisibleWhen.Instance}}" />
-        </StackPanel>
-        <StackPanel Margin="16,0" VerticalAlignment="Center">
-          <TextBlock FontSize="20" FontWeight="Bold" TextTrimming="CharacterEllipsis" Text="{Binding Watch.PlayingTitle}" />
-          <TextBlock FontSize="14" Foreground="{StaticResource PeachText}" TextTrimming="CharacterEllipsis" Text="{Binding Watch.PlayingSubtitle}"
-                     Visibility="{Binding Watch.PlayingSubtitle, Converter={x:Static s:VisibleWhen.Instance}}" />
-        </StackPanel>
-      </DockPanel>
+      <ItemsControl x:Name="Row" Height="268" Margin="32,0,0,8" ItemsSource="{Binding Watch.TrayEpisodes}" PreviewMouseWheel="OnSideways" KeyboardNavigation.DirectionalNavigation="Contained"
+                    VirtualizingPanel.IsVirtualizing="True" VirtualizingPanel.ScrollUnit="Pixel" AutomationProperties.Name="Episode row">
+        <ItemsControl.Template>
+          <ControlTemplate TargetType="ItemsControl">
+            <ScrollViewer HorizontalScrollBarVisibility="Hidden" VerticalScrollBarVisibility="Disabled" CanContentScroll="True" Focusable="False"><ItemsPresenter /></ScrollViewer>
+          </ControlTemplate>
+        </ItemsControl.Template>
+        <ItemsControl.ItemsPanel><ItemsPanelTemplate><VirtualizingStackPanel Orientation="Horizontal" /></ItemsPanelTemplate></ItemsControl.ItemsPanel>
+        <ItemsControl.ItemTemplate>
+          <DataTemplate>
+            <Button Style="{StaticResource Bare}" Width="288" Margin="0,4,20,0" VerticalAlignment="Top" Click="OnEpisode" AutomationProperties.Name="{Binding Label}" AutomationProperties.HelpText="{Binding Mark}">
+              <StackPanel>
+                <Grid Height="162">
+                  <Border CornerRadius="8" Background="{Binding Episode.SeriesName, Converter={x:Static s:CardColour.Instance}}">
+                    <TextBlock Margin="16,8" FontSize="54" FontWeight="ExtraBold" VerticalAlignment="Bottom" Text="{Binding Episode.Number}"
+                               Foreground="{Binding Episode.SeriesName, Converter={x:Static s:CardColour.Instance}, ConverterParameter=ink}" />
+                  </Border>
+                  <Border CornerRadius="8" s:RemoteImage.Url="{Binding Picture}" />
+                  <Border CornerRadius="6" Background="White" HorizontalAlignment="Left" VerticalAlignment="Top" Margin="10" Padding="9,4"
+                          Visibility="{Binding Mark, Converter={x:Static s:VisibleWhen.Instance}}">
+                    <TextBlock Foreground="{StaticResource Plum}" FontSize="14" FontWeight="Bold" Text="{Binding Mark}" />
+                  </Border>
+                  <Border CornerRadius="3" Height="6" Margin="10" VerticalAlignment="Bottom" Background="#99000000" Visibility="{Binding Seen, Converter={x:Static s:VisibleWhen.Instance}}">
+                    <Border CornerRadius="3" Background="{StaticResource Peach}" HorizontalAlignment="Left" Width="{Binding Seen, Converter={x:Static s:FractionWidth.Instance}, ConverterParameter=268}" />
+                  </Border>
+                  <Border CornerRadius="8" BorderThickness="3" BorderBrush="White" Visibility="{Binding IsPlaying, Converter={x:Static s:VisibleWhen.Instance}}" />
+                </Grid>
+                <DockPanel Margin="0,9,0,0">
+                  <TextBlock DockPanel.Dock="Right" Margin="10,0,0,0" Foreground="{StaticResource PeachText}" FontSize="14" VerticalAlignment="Center" Text="{Binding Length}" />
+                  <TextBlock FontSize="17" FontWeight="Bold" TextTrimming="CharacterEllipsis" Text="{Binding Label}" />
+                </DockPanel>
+                <TextBlock Margin="0,4,0,0" MaxHeight="58" FontSize="14" LineHeight="19" TextWrapping="Wrap" TextTrimming="CharacterEllipsis" Foreground="#E3C3D0" Text="{Binding Plot}" />
+              </StackPanel>
+            </Button>
+          </DataTemplate>
+        </ItemsControl.ItemTemplate>
+      </ItemsControl>
     </StackPanel>
   </Grid>
 </UserControl>
