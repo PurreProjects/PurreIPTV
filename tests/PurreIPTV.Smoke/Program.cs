@@ -64,7 +64,7 @@ internal static class Program
             Choose("More player settings", "Fill the window");
             Thread.Sleep(800);
             Choose("More player settings", "Stream info");
-            Thread.Sleep(10500);
+            Thread.Sleep(17000);
             WaitForVideo();
             var info = ById("StreamInfo").Current.Name;
             Console.WriteLine("  " + info.Replace("\n", "\n  "));
