@@ -6,7 +6,7 @@ namespace PurreIPTV.App.Controls;
 
 /// <summary>
 /// The black window that VLC draws into. VLC needs a real Win32 window, and WPF cannot draw on
-/// top of one, so the player's controls sit beside the picture and never over it.
+/// top of one, so the controls of a film float in a window of their own. See PlayerControls.
 /// </summary>
 public sealed class VideoHost : HwndHost
 {

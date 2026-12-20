@@ -18,6 +18,8 @@ internal static class Program
         Directory.CreateDirectory(shots);
         var data = Directory.CreateTempSubdirectory("purreiptv").FullName;
         using var server = new TestServer();
+        // The pretend provider has no update until the last step.
+        Environment.SetEnvironmentVariable("PURREIPTV_UPDATES", "http://localhost:8123/latest");
         Process? app = null;
         try
         {
@@ -64,9 +66,9 @@ internal static class Program
             Choose("More player settings", "Fill the window");
             Thread.Sleep(800);
             Choose("More player settings", "Stream info");
-            Thread.Sleep(10500);
+            Thread.Sleep(17000);
             WaitForVideo();
-            var info = window.FindFirst(TreeScope.Descendants, new PropertyCondition(AutomationElement.AutomationIdProperty, "StreamInfo")).Current.Name;
+            var info = ById("StreamInfo").Current.Name;
             Console.WriteLine("  " + info.Replace("\n", "\n  "));
             Check(info.Contains("320 x 180"), "the stream info shows the picture size");
             var real = double.Parse(info.Split("really ")[1].TrimEnd('x'), System.Globalization.CultureInfo.InvariantCulture);
@@ -82,11 +84,31 @@ internal static class Program
             var at = ((RangeValuePattern)Find("Position").GetCurrentPattern(RangeValuePattern.Pattern)).Current.Value;
             Check(at is > 30 and < 45, $"the position after jumping to 30 is {at:0.0}");
 
+            Step("A click on the picture never pauses, and the pause button does");
+            var before = Position();
+            ClickAt(0.3, 0.35);
+            Thread.Sleep(3000);
+            Check(Position() > before + 1.5, "it plays on after a click on the picture");
+            Click("Play or pause");
+            Thread.Sleep(1000);
+            before = Position();
+            Thread.Sleep(2000);
+            Check(Math.Abs(Position() - before) < 0.5, "the pause button pauses");
+            Shot("5c-paused");
+            ClickAt(0.5, 0.5);
+            Thread.Sleep(2500);
+            Check(Position() > before + 0.5, "a real click on the play button plays");
+
             Step("Full screen hides the controls and comes back");
             Click("Full screen");
             Thread.Sleep(4500);
             WaitForVideo();
             Shot("6-full-screen");
+            using (var screen = Capture())
+            {
+                var middle = screen.GetPixel(screen.Width / 2 + 25, screen.Height / 2 - 25);
+                Check(middle.R + middle.G + middle.B < 600, "the controls are gone, with the pointer still in the middle");
+            }
             Keys("{ESC}");
             Thread.Sleep(800);
             Click("Back");
@@ -204,11 +226,47 @@ internal static class Program
             Click("1. The First Light");
             WaitForVideo();
 
+            Step("The intro can be skipped, and the app remembers it for the season");
+            Click("Skip intro");
+            Thread.Sleep(1200);
+            Shot("11c-skipped");
+            Click("Skip 10 seconds more");
+            Thread.Sleep(1200);
+            Check(Position() > 15, $"the intro is skipped to {Position():0.0}");
+            Click("Remember for this season");
+
+            Step("The episodes are a row of pictures, with every season");
+            Click("Episodes");
+            Find("2. Number Nine");
+            Thread.Sleep(2500);
+            Shot("11d-episodes");
+            Click("Season 2");
+            Find("1. A New Key");
+            Thread.Sleep(1200);
+            Shot("11e-season-2");
+            Click("Season 1");
+            Click("2. Number Nine");
+            Thread.Sleep(1500);
+            WaitForVideo();
+            System.Windows.Forms.Cursor.Position = new Point(5, 5);
+            ((RangeValuePattern)Find("Position").GetCurrentPattern(RangeValuePattern.Pattern)).SetValue(0);
+            Thread.Sleep(4500);
+            Find("Skip intro");
+            Shot("11f-skip-by-itself");
+            Click("Skip intro");
+            Thread.Sleep(1000);
+            Check(Position() > 14, $"the remembered intro is skipped to {Position():0.0}");
+            Click("Episodes");
+            Click("1. The First Light");
+            Thread.Sleep(1500);
+            WaitForVideo();
+
             Step("The next episode is offered near the end");
             ((RangeValuePattern)Find("Position").GetCurrentPattern(RangeValuePattern.Pattern)).SetValue(52);
-            Find("Play next now", 15);
+            ById("NextNow", 15);
+            Thread.Sleep(600);
             Shot("11b-next-episode");
-            Click("Play next now");
+            Click(ById("NextNow"));
             Thread.Sleep(1500);
             WaitForVideo();
             ((RangeValuePattern)Find("Position").GetCurrentPattern(RangeValuePattern.Pattern)).SetValue(30);
@@ -308,7 +366,6 @@ internal static class Program
                 }
                 server.UpdateZip = pack.ToArray();
             }
-            Environment.SetEnvironmentVariable("PURREIPTV_UPDATES", "http://localhost:8123/latest");
             app = Start(Path.Combine(installed, "PurreIPTV.exe"), second);
             Find("Update now", 20);
             Thread.Sleep(1200);
@@ -370,16 +427,50 @@ internal static class Program
             new PropertyCondition(AutomationElement.IsOffscreenProperty, false),
             new NotCondition(new PropertyCondition(AutomationElement.ControlTypeProperty, ControlType.Text)));
         for (var until = DateTime.UtcNow.AddSeconds(seconds); DateTime.UtcNow < until; Thread.Sleep(200))
-            if (window.FindFirst(TreeScope.Descendants, condition) is { } found) return found;
+            // The controls over a film are a window of their own.
+            foreach (var top in Windows())
+                if (top.FindFirst(TreeScope.Descendants, condition) is { } found) return found;
         throw new Exception($"\"{name}\" did not appear.");
     }
+
+    private static IEnumerable<AutomationElement> Windows()
+    {
+        yield return window;
+        var mine = new AndCondition(new PropertyCondition(AutomationElement.ProcessIdProperty, window.Current.ProcessId), new PropertyCondition(AutomationElement.NameProperty, "Player controls"));
+        if (AutomationElement.RootElement.FindFirst(TreeScope.Children, mine) is { } controls) yield return controls;
+        // Windows that belong to another one can also be listed under it.
+        if (window.FindFirst(TreeScope.Children, mine) is { } inside) yield return inside;
+    }
+
+    private static AutomationElement ById(string id, int seconds = 10)
+    {
+        for (var until = DateTime.UtcNow.AddSeconds(seconds); DateTime.UtcNow < until; Thread.Sleep(200))
+            foreach (var top in Windows())
+                if (top.FindFirst(TreeScope.Descendants, new PropertyCondition(AutomationElement.AutomationIdProperty, id)) is { } found) return found;
+        throw new Exception($"\"{id}\" did not appear.");
+    }
+
+    private static double Position() => ((RangeValuePattern)Find("Position").GetCurrentPattern(RangeValuePattern.Pattern)).Current.Value;
+
+    /// <summary>A real click with the mouse, at a place in the window given as fractions.</summary>
+    private static void ClickAt(double x, double y)
+    {
+        var area = window.Current.BoundingRectangle;
+        System.Windows.Forms.Cursor.Position = new Point((int)(area.X + area.Width * x), (int)(area.Y + area.Height * y));
+        Thread.Sleep(200);
+        mouse_event(2, 0, 0, 0, 0);
+        mouse_event(4, 0, 0, 0, 0);
+    }
+
+    [System.Runtime.InteropServices.DllImport("user32.dll")]
+    private static extern void mouse_event(int what, int x, int y, int data, IntPtr extra);
 
     private static void Click(string name, int seconds = 10) => ((InvokePattern)Find(name, seconds).GetCurrentPattern(InvokePattern.Pattern)).Invoke();
 
     private static void Click(AutomationElement element) => ((InvokePattern)element.GetCurrentPattern(InvokePattern.Pattern)).Invoke();
 
-    private static bool Exists(string name) => window.FindFirst(TreeScope.Descendants, new AndCondition(
-        new PropertyCondition(AutomationElement.NameProperty, name), new PropertyCondition(AutomationElement.IsOffscreenProperty, false))) is not null;
+    private static bool Exists(string name) => Windows().Any(top => top.FindFirst(TreeScope.Descendants, new AndCondition(
+        new PropertyCondition(AutomationElement.NameProperty, name), new PropertyCondition(AutomationElement.IsOffscreenProperty, false))) is not null);
 
     private static void Choose(string button, string item)
     {
@@ -419,9 +510,17 @@ internal static class Program
     private static double MeasureSpeed()
     {
         double At() => ((RangeValuePattern)Find("Position").GetCurrentPattern(RangeValuePattern.Pattern)).Current.Value;
-        var (clock, from) = (Stopwatch.StartNew(), At());
+        // VLC reports the position in steps of up to 1.5 seconds, so this measures from one step to another.
+        double Next(double old)
+        {
+            for (var i = 0; i < 100; i++, Thread.Sleep(50))
+                if (At() is var now && now != old) return now;
+            throw new Exception("The position stands still.");
+        }
+        var from = Next(At());
+        var clock = Stopwatch.StartNew();
         Thread.Sleep(6000);
-        var to = At();
+        var to = Next(At());
         return (to - from) / clock.Elapsed.TotalSeconds;
     }
 

@@ -36,6 +36,11 @@ public sealed class Card(Title title, double fraction = 0, string left = "") : O
     public void Refresh() => Raise(nameof(Language), nameof(LanguageLine), nameof(Spoken), nameof(Meta));
 }
 
+public sealed record SeasonTab(int Number, bool IsCurrent)
+{
+    public string Label => $"Season {Number}";
+}
+
 public sealed record Hero(Card Card, string PlayLabel);
 /// <param name="Key">Which group this is, such as "film:Drama". Empty for rows that aren't a group.</param>
 public sealed record Shelf(string Name, IReadOnlyList<Card> Cards, bool IsWide = false, string Key = "");
@@ -46,9 +51,15 @@ public sealed record Note(string Text);
 /// <summary>The buttons for sorting and choosing a group.</summary>
 public sealed record BrowseBar(string Sort, string Only);
 
-public sealed record EpisodeRow(Episode Episode, double Fraction)
+public sealed record EpisodeRow(Episode Episode, double Fraction, string Poster = "", bool IsPlaying = false, bool IsWatched = false)
 {
-    public string Label => Episode.Name.Length > 0 ? $"{Episode.Number}. {Episode.Name}" : $"Episode {Episode.Number}";
+    public string Label => Episode.ShownName.Length > 0 ? $"{Episode.Number}. {Episode.ShownName}" : $"Episode {Episode.Number}";
+    /// <summary>The poster of the series stands in for an episode without a picture.</summary>
+    public string Picture => string.Join("\n", new[] { Episode.Picture, Poster }.Where(p => p.Length > 0));
+    public string Plot => Episode.Plot;
+    public string Length => Episode.Minutes is { } m ? $"{m} min" : "";
+    public double Seen => IsWatched && Fraction == 0 ? 1 : Fraction;
+    public string Mark => IsPlaying ? "Playing now" : IsWatched && Fraction == 0 ? "Watched" : "";
 }
 
 /// <summary>The same title in another language, group or quality.</summary>

@@ -128,18 +128,100 @@ public sealed class WatchModel(MainModel main) : Observable
     };
     public string PlayingSubtitle => main.Player.Current switch
     {
-        Episode e => $"Season {e.Season}, episode {e.Number}" + (e.Name.Length > 0 ? $": {e.Name}" : ""),
+        Episode e => $"Season {e.Season}, episode {e.Number}" + (e.ShownName.Length > 0 ? $": {e.ShownName}" : ""),
         Recording rec => $"{rec.Channel.Name}, {rec.Programme.Start.LocalDateTime:ddd d MMM HH:mm}",
         _ => "",
     };
     public bool HasNext => Following() is not null;
-    /// <summary>The episodes of the season that is playing.</summary>
-    public IReadOnlyList<Episode> Season => playing is not null && main.Player.Current is Episode now
-        ? playing.Episodes.Where(e => e.Season == now.Season).ToList() : [];
-    public bool HasSeason => Season.Count > 1;
+    /// <summary>It is a series with more than one episode.</summary>
+    public bool HasSeason => playing is { Episodes.Count: > 1 } && main.Player.Current is Episode;
+
+    // ---- the row of episodes in the player
+
+    private bool isTrayOpen;
+    private int traySeason = 1;
+
+    public bool IsTrayOpen { get => isTrayOpen; private set => Set(ref isTrayOpen, value); }
+    public IReadOnlyList<SeasonTab> TraySeasons => playing is null ? [] : playing.Episodes.Select(e => e.Season).Distinct().Select(n => new SeasonTab(n, n == traySeason)).ToList();
+    public IReadOnlyList<EpisodeRow> TrayEpisodes => playing is not { } title ? [] : title.Episodes.Where(e => e.Season == traySeason)
+        .Select(e => new EpisodeRow(e, State.Progress.GetValueOrDefault(e.Id)?.Fraction ?? 0, title.Poster, e.Id == main.Player.Current?.Id, State.Watched.Contains(e.Id))).ToList();
+    public string TrayCount => TrayEpisodes.Count == 1 ? "1 episode" : $"{TrayEpisodes.Count} episodes";
+
+    public void OpenTray()
+    {
+        if (!HasSeason || main.Player.Current is not Episode now) return;
+        KeepPosition();
+        IsTrayOpen = true;
+        ShowSeason(now.Season);
+    }
+
+    public void CloseTray() => IsTrayOpen = false;
+
+    public async void ShowSeason(int season)
+    {
+        traySeason = season;
+        RaiseTray();
+        if (playing is not { } title) return;
+        // Pictures and descriptions may still have to be looked up. The row is there in the meantime.
+        if (await main.LoadSeasonAsync(title, season) && playing == title && traySeason == season) RaiseTray();
+    }
+
+    private void RaiseTray() => Raise(nameof(TraySeasons), nameof(TrayEpisodes), nameof(TrayCount));
+
+    // ---- skipping the intro
+
+    private (double From, double To)? skipped;
+
+    private IntroMark? Learned => main.Player.Current is Episode e ? State.Intros.GetValueOrDefault(UserState.SeasonKey(e)) : null;
+
+    /// <summary>Set while the intro can be skipped from here.</summary>
+    public SkipOffer? Intro
+    {
+        get
+        {
+            if (main.Player.Current is not Episode || skipped is not null) return null;
+            var offer = SkipPoints.Intro(main.Player.Position, main.Player.Duration, Learned, main.Player.Chapters);
+            // One intro in an episode, so there is nothing left to guess after it.
+            return introDone && offer is { IsSure: false } ? null : offer;
+        }
+    }
+    private bool introDone;
+
+    /// <summary>After a guess: how far it jumped, so it can be corrected and remembered. Otherwise empty.</summary>
+    public string SkippedText => skipped is { } s ? $"Skipped {Services.Player.Clock(s.To - s.From)}" : "";
+
+    public void SkipIntro()
+    {
+        if (Intro is not { } offer) return;
+        introDone = true;
+        if (!offer.IsSure) skipped = (main.Player.Position, offer.Target);
+        main.Player.Seek(offer.Target);
+        Raise(nameof(Intro), nameof(SkippedText));
+    }
+
+    public void AdjustSkip(double seconds)
+    {
+        if (skipped is not { } s) return;
+        skipped = (s.From, Math.Max(s.From + 1, s.To + seconds));
+        main.Player.Seek(skipped.Value.To);
+        Raise(nameof(SkippedText));
+    }
+
+    /// <param name="remember">From now on the button comes up by itself in this season.</param>
+    public void FinishSkip(bool remember)
+    {
+        if (remember && skipped is { } s && main.Player.Current is Episode e)
+        {
+            State.Intros[UserState.SeasonKey(e)] = new IntroMark(s.From, s.To - s.From);
+            main.Save();
+        }
+        skipped = null;
+        Raise(nameof(Intro), nameof(SkippedText));
+    }
 
     public void PlayEpisode(Episode episode, VideoHost host)
     {
+        IsTrayOpen = false;
         if (playing is not null && episode.Id != main.Player.Current?.Id) Play(playing, host, episode);
     }
 
@@ -338,11 +420,14 @@ public sealed class WatchModel(MainModel main) : Observable
         if (item is null) return;
         playing = title;
         nextCancelled = false;
+        skipped = null;
+        introDone = false;
+        IsTrayOpen = false;
         cameFrom = Screen.Watch;
         Detail = null;
         main.Screen = Screen.Player;
         main.Player.Play(item, live: false, host, State.Progress.GetValueOrDefault(item.Id)?.Seconds ?? 0);
-        Raise(nameof(PlayingTitle), nameof(PlayingSubtitle), nameof(HasNext), nameof(HasSeason));
+        Raise(nameof(PlayingTitle), nameof(PlayingSubtitle), nameof(HasNext), nameof(HasSeason), nameof(SkippedText));
     }
 
     /// <summary>Plays something from the archive of a channel.</summary>
@@ -350,21 +435,26 @@ public sealed class WatchModel(MainModel main) : Observable
     {
         KeepPosition();
         playing = null;
+        skipped = null;
+        introDone = false;
+        IsTrayOpen = false;
         cameFrom = Screen.Live;
         main.Screen = Screen.Player;
         main.Player.Play(recording, live: false, host);
-        Raise(nameof(PlayingTitle), nameof(PlayingSubtitle), nameof(HasNext), nameof(HasSeason));
+        Raise(nameof(PlayingTitle), nameof(PlayingSubtitle), nameof(HasNext), nameof(HasSeason), nameof(SkippedText));
     }
 
-    /// <summary>The seconds until the next episode starts by itself, during the last part of this one. Otherwise null.</summary>
+    /// <summary>The credits are running, so the next episode is offered.</summary>
+    public bool OffersNext => !nextCancelled && main.Player.Current is Episode e && HasNext
+        && SkipPoints.IsCredits(main.Player.Position, main.Player.Duration, State.Credits.GetValueOrDefault(UserState.SeasonKey(e)), main.Player.Chapters);
+
+    /// <summary>The seconds until the next episode starts by itself. Null when it won't, or not yet.</summary>
     public int? Countdown
     {
         get
         {
-            var (position, duration) = (main.Player.Position, main.Player.Duration);
-            if (nextCancelled || !State.PlayNextEpisode || duration <= 0 || !HasNext) return null;
-            var left = duration - position;
-            return left <= Math.Min(40, duration * 0.15) ? Math.Max(0, (int)left) : null;
+            var left = main.Player.Duration - main.Player.Position;
+            return OffersNext && State.PlayNextEpisode && left <= SkipPoints.Countdown(main.Player.Duration) ? Math.Max(0, (int)left) : null;
         }
     }
 
@@ -373,8 +463,20 @@ public sealed class WatchModel(MainModel main) : Observable
 
     public void PlayNext(VideoHost host)
     {
-        if (playing is not null && Following() is { } next) Play(playing, host, next);
+        if (playing is null || Following() is not { } next || main.Player.Current is not Episode now) return;
+        var (position, duration) = (main.Player.Position, main.Player.Duration);
+        var left = duration - position;
+        if (duration > 0 && left <= Math.Min(240, duration * 0.2))
+        {
+            // Moving on this late means the credits had started. Next time the button comes up from here.
+            if (left > SkipPoints.Countdown(duration)) State.Credits[UserState.SeasonKey(now)] = left + 1;
+            MarkWatched(now);
+            isDone = true;
+        }
+        Play(playing, host, next);
+        isDone = false;
     }
+    private bool isDone;
 
     private Episode? Following()
     {
@@ -392,7 +494,7 @@ public sealed class WatchModel(MainModel main) : Observable
 
     public void KeepPosition()
     {
-        if (main.Player.IsLive || main.Player.Current is not { } item || item is Recording) return;
+        if (isDone || main.Player.IsLive || main.Player.Current is not { } item || item is Recording) return;
         var (position, duration) = (main.Player.Position, main.Player.Duration);
         State.SaveProgress(item, position, duration, DateTimeOffset.UtcNow);
         if (duration > 0 && !State.Progress.ContainsKey(item.Id) && position / duration >= 0.95) MarkWatched(item);
@@ -402,6 +504,7 @@ public sealed class WatchModel(MainModel main) : Observable
     private void MarkWatched(Playable item)
     {
         State.Progress.Remove(item.Id);
+        State.Watched.Add(item.Id);
         if (Following() is { } next) State.Queue(next, DateTimeOffset.UtcNow);
     }
 
@@ -412,6 +515,7 @@ public sealed class WatchModel(MainModel main) : Observable
         main.Player.Stop();
         main.Save();
         playing = null;
+        IsTrayOpen = false;
         main.Screen = cameFrom;
         if (cameFrom == Screen.Watch) Rebuild();
     }
