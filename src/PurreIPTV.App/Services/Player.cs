@@ -338,12 +338,14 @@ public sealed class Player : Observable
         if (DateTime.UtcNow - seekedAt < TimeSpan.FromMilliseconds(700)) return;
         if (!askedChapters && ShowPicture && DateTime.UtcNow - playingSince > TimeSpan.FromSeconds(1)) AskChapters();
         if (mp.Length > 0) Duration = mp.Length / 1000.0;
+        var before = Position;
         if (mp.Time > 0) Position = mp.Time / 1000.0;
+        // VLC reports the position in steps, so this measures from the start of one step to the start of another.
         // VLC needs a moment to settle after a start, a jump or a new speed, so that part isn't counted.
         if (State != PlayState.Playing) measured = default;
         else if (measured.At == default) { measured = (DateTime.UtcNow.AddSeconds(4), -1); RealSpeed = 0; }
-        else if (measured.Position < 0) { if (DateTime.UtcNow >= measured.At) measured = (DateTime.UtcNow, Position); }
-        else if ((DateTime.UtcNow - measured.At).TotalSeconds is >= 6 and var passed)
+        else if (measured.Position < 0) { if (DateTime.UtcNow >= measured.At && Position != before) measured = (DateTime.UtcNow, Position); }
+        else if ((DateTime.UtcNow - measured.At).TotalSeconds is >= 6 and var passed && (Position != before || passed > 10))
         {
             RealSpeed = (Position - measured.Position) / passed;
             measured = (DateTime.UtcNow, Position);

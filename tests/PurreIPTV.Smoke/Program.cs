@@ -510,11 +510,17 @@ internal static class Program
     private static double MeasureSpeed()
     {
         double At() => ((RangeValuePattern)Find("Position").GetCurrentPattern(RangeValuePattern.Pattern)).Current.Value;
-        var (clock, from) = (Stopwatch.StartNew(), At());
-        var trace = "";
-        for (var i = 0; i < 12; i++) { Thread.Sleep(500); trace += FormattableString.Invariant($" {clock.Elapsed.TotalSeconds:0.0}:{At() - from:0.0}"); }
-        Console.WriteLine("  clock and position:" + trace);
-        var to = At();
+        // VLC reports the position in steps of up to 1.5 seconds, so this measures from one step to another.
+        double Next(double old)
+        {
+            for (var i = 0; i < 100; i++, Thread.Sleep(50))
+                if (At() is var now && now != old) return now;
+            throw new Exception("The position stands still.");
+        }
+        var from = Next(At());
+        var clock = Stopwatch.StartNew();
+        Thread.Sleep(6000);
+        var to = Next(At());
         return (to - from) / clock.Elapsed.TotalSeconds;
     }
 
