@@ -20,7 +20,7 @@ From version 0.5 the app looks for a newer release once a day and offers to inst
 - **Films and series:** search, my list, continue watching, recently added, sorting, and choosing by group or genre. The page of a title has its rating, cast, trailer and every other version of it.
 - **Live TV:** what is on now and next, a guide for several days, starting a programme over and watching earlier ones when the provider keeps recordings, favourites, and one entry for a channel that comes in several qualities. The picture beside the list is silent until you turn the sound on or go full screen.
 - **Player:** speed, picture size, sound tracks, subtitles from the stream or a file, timing, and stream info for finding out why something plays badly. The controls float over the picture and go away by themselves. A click brings them up, a double-click is full screen, and the wheel is the volume.
-- **Series:** a row of episodes with pictures and descriptions under the film, with every season. Skip intro uses the chapters of the file when it has them. Otherwise you correct the jump once, choose Remember for this season, and the button comes up by itself from then on. The next episode is offered when the credits start.
+- **Series:** a row of episodes with pictures and descriptions under the film, with every season. The next episode is offered when the credits start.
 - **Windows:** a small one that stays on top, and up to four channels at once if your subscription allows it.
 - **Your way:** hide and reorder groups, and choose a language for subtitles and sound in Settings.
 
@@ -36,7 +36,6 @@ Missing posters and descriptions can come from [TMDB](https://www.themoviedb.org
 | M | Sound on or off |
 | , and . | Slower, faster |
 | Home | From the beginning |
-| S | Skip intro |
 | E | Episodes |
 | I | Stream info |
 | Page Up, Page Down | Previous or next channel |

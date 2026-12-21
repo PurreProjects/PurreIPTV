@@ -221,7 +221,6 @@ public partial class MainWindow : Window
         {
             case Key.Escape or Key.E when model.Watch.IsTrayOpen: model.Watch.CloseTray(); break;
             case Key.E when film: model.Watch.OpenTray(); break;
-            case Key.S when film: Film.SkipIntro(); break;
             case Key.Tab when film && IsActive: Film.FocusControls(); break;
             case Key.Escape when fullScreen: IsFullScreen = false; break;
             case Key.Escape when mini: IsMini = false; break;
