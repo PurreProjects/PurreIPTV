@@ -21,7 +21,6 @@ public partial class PlayerControls : Window
     private readonly PlayerView view;
     private readonly DispatcherTimer idle = new() { Interval = TimeSpan.FromSeconds(3) };
     private readonly DispatcherTimer facts = new() { Interval = TimeSpan.FromSeconds(1) };
-    private readonly DispatcherTimer correcting = new() { Interval = TimeSpan.FromSeconds(20) };
     private bool dragging, following, menuOpen, isUp, wasClicked, wasDouble;
     private Place pointer, place;
 
@@ -32,9 +31,8 @@ public partial class PlayerControls : Window
         InitializeComponent();
         idle.Tick += (_, _) => Rest();
         facts.Tick += (_, _) => InfoText.Text = Model.Player.Describe();
-        correcting.Tick += (_, _) => FinishSkip(remember: false);
         Model.Player.PropertyChanged += OnPlayerChanged;
-        Model.Watch.PropertyChanged += (_, e) => { if (e.PropertyName is nameof(WatchModel.SkippedText) or nameof(WatchModel.HasNext)) ShowOffers(); };
+        Model.Watch.PropertyChanged += (_, e) => { if (e.PropertyName == nameof(WatchModel.HasNext)) ShowOffers(); };
         MouseMove += (_, _) => PointerMoved();
         MouseWheel += (_, e) => Wheel(Math.Sign(e.Delta));
         // The shaded parts count as the picture.
@@ -137,49 +135,18 @@ public partial class PlayerControls : Window
     /// <summary>Without a picture there is a message in the middle instead.</summary>
     private void ShowCentre() => Centre.Visibility = Model.Player.ShowPicture ? Visibility.Visible : Visibility.Collapsed;
 
-    // ---- skip intro and next episode
+    // ---- next episode
 
     private void ShowOffers()
     {
         var watch = Model.Watch;
-        var correct = watch.SkippedText.Length > 0;
-        var next = Model.Player.ShowPicture && watch.OffersNext;
-        Show(Skipped, correct);
-        Show(UpNext, next && !correct);
-        // A guess is only offered together with the controls. A known intro brings the button up by itself.
-        Show(SkipIntro, !correct && !next && Model.Player.ShowPicture && watch.Intro is { } intro && (intro.IsSure || isUp));
+        Show(UpNext, Model.Player.ShowPicture && watch.OffersNext);
         UpNextText.Text = watch.Countdown is { } seconds ? $"Next episode in {seconds} s" : "Next episode";
         Offers.Margin = new Thickness(0, 0, 38, isUp ? 150 : 44);
 
         static void Show(UIElement element, bool on) => element.Visibility = on ? Visibility.Visible : Visibility.Collapsed;
     }
 
-    public void SkipTheIntro()
-    {
-        Model.Watch.SkipIntro();
-        correcting.Stop();
-        if (Model.Watch.SkippedText.Length > 0) correcting.Start();
-        ShowOffers();
-    }
-
-    private void AdjustSkip(double seconds)
-    {
-        correcting.Stop();
-        correcting.Start();
-        Model.Watch.AdjustSkip(seconds);
-    }
-
-    private void FinishSkip(bool remember)
-    {
-        correcting.Stop();
-        Model.Watch.FinishSkip(remember);
-    }
-
-    private void OnSkipIntro(object sender, RoutedEventArgs e) => SkipTheIntro();
-    private void OnSkipLess(object sender, RoutedEventArgs e) => AdjustSkip(-10);
-    private void OnSkipMore(object sender, RoutedEventArgs e) => AdjustSkip(10);
-    private void OnSkipRemember(object sender, RoutedEventArgs e) => FinishSkip(remember: true);
-    private void OnSkipDone(object sender, RoutedEventArgs e) => FinishSkip(remember: false);
     private void OnNext(object sender, RoutedEventArgs e) => Model.Watch.PlayNext(view.Host);
 
     private void OnCredits(object sender, RoutedEventArgs e)

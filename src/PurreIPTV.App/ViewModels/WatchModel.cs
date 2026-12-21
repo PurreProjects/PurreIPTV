@@ -168,57 +168,6 @@ public sealed class WatchModel(MainModel main) : Observable
 
     private void RaiseTray() => Raise(nameof(TraySeasons), nameof(TrayEpisodes), nameof(TrayCount));
 
-    // ---- skipping the intro
-
-    private (double From, double To)? skipped;
-
-    private IntroMark? Learned => main.Player.Current is Episode e ? State.Intros.GetValueOrDefault(UserState.SeasonKey(e)) : null;
-
-    /// <summary>Set while the intro can be skipped from here.</summary>
-    public SkipOffer? Intro
-    {
-        get
-        {
-            if (main.Player.Current is not Episode || skipped is not null) return null;
-            var offer = SkipPoints.Intro(main.Player.Position, main.Player.Duration, Learned, main.Player.Chapters);
-            // One intro in an episode, so there is nothing left to guess after it.
-            return introDone && offer is { IsSure: false } ? null : offer;
-        }
-    }
-    private bool introDone;
-
-    /// <summary>After a guess: how far it jumped, so it can be corrected and remembered. Otherwise empty.</summary>
-    public string SkippedText => skipped is { } s ? $"Skipped {Services.Player.Clock(s.To - s.From)}" : "";
-
-    public void SkipIntro()
-    {
-        if (Intro is not { } offer) return;
-        introDone = true;
-        if (!offer.IsSure) skipped = (main.Player.Position, offer.Target);
-        main.Player.Seek(offer.Target);
-        Raise(nameof(Intro), nameof(SkippedText));
-    }
-
-    public void AdjustSkip(double seconds)
-    {
-        if (skipped is not { } s) return;
-        skipped = (s.From, Math.Max(s.From + 1, s.To + seconds));
-        main.Player.Seek(skipped.Value.To);
-        Raise(nameof(SkippedText));
-    }
-
-    /// <param name="remember">From now on the button comes up by itself in this season.</param>
-    public void FinishSkip(bool remember)
-    {
-        if (remember && skipped is { } s && main.Player.Current is Episode e)
-        {
-            State.Intros[UserState.SeasonKey(e)] = new IntroMark(s.From, s.To - s.From);
-            main.Save();
-        }
-        skipped = null;
-        Raise(nameof(Intro), nameof(SkippedText));
-    }
-
     public void PlayEpisode(Episode episode, VideoHost host)
     {
         IsTrayOpen = false;
@@ -420,14 +369,12 @@ public sealed class WatchModel(MainModel main) : Observable
         if (item is null) return;
         playing = title;
         nextCancelled = false;
-        skipped = null;
-        introDone = false;
         IsTrayOpen = false;
         cameFrom = Screen.Watch;
         Detail = null;
         main.Screen = Screen.Player;
         main.Player.Play(item, live: false, host, State.Progress.GetValueOrDefault(item.Id)?.Seconds ?? 0);
-        Raise(nameof(PlayingTitle), nameof(PlayingSubtitle), nameof(HasNext), nameof(HasSeason), nameof(SkippedText));
+        Raise(nameof(PlayingTitle), nameof(PlayingSubtitle), nameof(HasNext), nameof(HasSeason));
     }
 
     /// <summary>Plays something from the archive of a channel.</summary>
@@ -435,13 +382,11 @@ public sealed class WatchModel(MainModel main) : Observable
     {
         KeepPosition();
         playing = null;
-        skipped = null;
-        introDone = false;
         IsTrayOpen = false;
         cameFrom = Screen.Live;
         main.Screen = Screen.Player;
         main.Player.Play(recording, live: false, host);
-        Raise(nameof(PlayingTitle), nameof(PlayingSubtitle), nameof(HasNext), nameof(HasSeason), nameof(SkippedText));
+        Raise(nameof(PlayingTitle), nameof(PlayingSubtitle), nameof(HasNext), nameof(HasSeason));
     }
 
     /// <summary>The credits are running, so the next episode is offered.</summary>

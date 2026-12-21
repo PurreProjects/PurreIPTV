@@ -34,8 +34,6 @@ public sealed class UserState
 
     /// <summary>Episodes seen to the end.</summary>
     public HashSet<string> Watched { get; set; } = [];
-    /// <summary>The intro of a season, by <see cref="SeasonKey"/>.</summary>
-    public Dictionary<string, IntroMark> Intros { get; set; } = [];
     /// <summary>How many seconds before the end the credits of a season start.</summary>
     public Dictionary<string, double> Credits { get; set; } = [];
 

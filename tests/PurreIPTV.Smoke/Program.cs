@@ -226,15 +226,6 @@ internal static class Program
             Click("1. The First Light");
             WaitForVideo();
 
-            Step("The intro can be skipped, and the app remembers it for the season");
-            Click("Skip intro");
-            Thread.Sleep(1200);
-            Shot("11c-skipped");
-            Click("Skip 10 seconds more");
-            Thread.Sleep(1200);
-            Check(Position() > 15, $"the intro is skipped to {Position():0.0}");
-            Click("Remember for this season");
-
             Step("The episodes are a row of pictures, with every season");
             Click("Episodes");
             Find("2. Number Nine");
@@ -248,14 +239,6 @@ internal static class Program
             Click("2. Number Nine");
             Thread.Sleep(1500);
             WaitForVideo();
-            System.Windows.Forms.Cursor.Position = new Point(5, 5);
-            ((RangeValuePattern)Find("Position").GetCurrentPattern(RangeValuePattern.Pattern)).SetValue(0);
-            Thread.Sleep(4500);
-            Find("Skip intro");
-            Shot("11f-skip-by-itself");
-            Click("Skip intro");
-            Thread.Sleep(1000);
-            Check(Position() > 14, $"the remembered intro is skipped to {Position():0.0}");
             Click("Episodes");
             Click("1. The First Light");
             Thread.Sleep(1500);
