@@ -3,35 +3,16 @@ using PurreIPTV.Core;
 
 namespace PurreIPTV.Core.Tests;
 
-public class SkipTests
+public class CreditsTests
 {
     private const double Hour = 2700;
-    private static readonly IntroMark Mark = new(120, 60);
 
     [Fact]
-    public void Chapters_win_over_everything_else()
+    public void Credits_come_from_chapters()
     {
         Chapter[] chapters = [new("Scene 1", 0, 100), new("Opening Credits", 100, 75), new("Scene 2", 175, 2300), new("End credits", 2475, 225)];
-        Assert.Null(SkipPoints.Intro(50, Hour, Mark, chapters));
-        Assert.Equal(new SkipOffer(175, true), SkipPoints.Intro(110, Hour, Mark, chapters));
-        Assert.Null(SkipPoints.Intro(174, Hour, Mark, chapters));
         Assert.True(SkipPoints.IsCredits(2480, Hour, 0, chapters));
         Assert.True(!SkipPoints.IsCredits(2400, Hour, 0, chapters));
-    }
-
-    [Fact]
-    public void A_remembered_intro_is_sure_where_it_was_and_keeps_its_length_elsewhere()
-    {
-        Assert.Equal(new SkipOffer(180, true), SkipPoints.Intro(118, Hour, Mark, []));
-        Assert.Equal(new SkipOffer(260, false), SkipPoints.Intro(200, Hour, Mark, []));
-    }
-
-    [Fact]
-    public void Without_any_knowledge_it_guesses_near_the_start_only()
-    {
-        Assert.Equal(new SkipOffer(115, false), SkipPoints.Intro(30, Hour, null, []));
-        Assert.Null(SkipPoints.Intro(900, Hour, null, []));
-        Assert.Null(SkipPoints.Intro(0, 0, null, []));
     }
 
     [Fact]

@@ -53,7 +53,6 @@ public partial class PlayerView : UserControl
 
     public void Wake() { if (controls is { IsVisible: true }) controls.Wake(); }
     public void ToggleInfo() => controls?.ToggleInfo();
-    public void SkipIntro() => controls?.SkipTheIntro();
 
     /// <summary>Takes the keyboard to the floating controls, which Tab cannot reach from here.</summary>
     public void FocusControls()

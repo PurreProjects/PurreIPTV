@@ -111,16 +111,6 @@
 
     <!-- These stay when the rest is hidden. -->
     <StackPanel x:Name="Offers" HorizontalAlignment="Right" VerticalAlignment="Bottom">
-      <Button x:Name="SkipIntro" Style="{StaticResource Primary}" Height="54" FontSize="18" Padding="26,0" HorizontalAlignment="Right" Content="Skip intro" ToolTip="Skip intro (S)" Click="OnSkipIntro" Visibility="Collapsed" />
-      <Border x:Name="Skipped" Background="#E62A1422" CornerRadius="10" Padding="20,10,10,10" Visibility="Collapsed">
-        <StackPanel Orientation="Horizontal">
-          <TextBlock VerticalAlignment="Center" FontWeight="Bold" Text="{Binding Watch.SkippedText}" />
-          <Button Style="{StaticResource Flat}" Margin="18,0,0,0" Padding="14,0" Content="-10 s" Click="OnSkipLess" AutomationProperties.Name="Skip 10 seconds less" ToolTip="Skip 10 seconds less" />
-          <Button Style="{StaticResource Flat}" Margin="8,0,0,0" Padding="14,0" Content="+10 s" Click="OnSkipMore" AutomationProperties.Name="Skip 10 seconds more" ToolTip="Skip 10 seconds more" />
-          <Button Style="{StaticResource Primary}" Margin="8,0,0,0" Content="Remember for this season" Click="OnSkipRemember" />
-          <Button Style="{StaticResource IconOnly}" FontSize="14" Content="&#xE711;" Click="OnSkipDone" AutomationProperties.Name="Close" ToolTip="Close" />
-        </StackPanel>
-      </Border>
       <StackPanel x:Name="UpNext" Orientation="Horizontal" Visibility="Collapsed">
         <Button Style="{StaticResource Flat}" Height="54" Background="#E64A2A3D" Margin="0,0,10,0" Content="Watch the credits" Click="OnCredits" />
         <Button Style="{StaticResource Primary}" Height="54" FontSize="18" Padding="26,0" Click="OnNext" AutomationProperties.AutomationId="NextNow" AutomationProperties.Name="{Binding Text, ElementName=UpNextText}">
