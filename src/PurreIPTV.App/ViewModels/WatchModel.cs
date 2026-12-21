@@ -374,7 +374,7 @@ public sealed class WatchModel(MainModel main) : Observable
         Detail = null;
         main.Screen = Screen.Player;
         main.Player.Play(item, live: false, host, State.Progress.GetValueOrDefault(item.Id)?.Seconds ?? 0);
-        Raise(nameof(PlayingTitle), nameof(PlayingSubtitle), nameof(HasNext), nameof(HasSeason), nameof(SkippedText));
+        Raise(nameof(PlayingTitle), nameof(PlayingSubtitle), nameof(HasNext), nameof(HasSeason));
     }
 
     /// <summary>Plays something from the archive of a channel.</summary>
@@ -386,7 +386,7 @@ public sealed class WatchModel(MainModel main) : Observable
         cameFrom = Screen.Live;
         main.Screen = Screen.Player;
         main.Player.Play(recording, live: false, host);
-        Raise(nameof(PlayingTitle), nameof(PlayingSubtitle), nameof(HasNext), nameof(HasSeason), nameof(SkippedText));
+        Raise(nameof(PlayingTitle), nameof(PlayingSubtitle), nameof(HasNext), nameof(HasSeason));
     }
 
     /// <summary>The credits are running, so the next episode is offered.</summary>
