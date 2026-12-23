@@ -29,8 +29,8 @@ internal static class Program
             Click("Add playlist");
 
             Step("The loading screen shows while the playlist is read");
-            Find("Opening your playlist", 3);
-            Thread.Sleep(1200);
+            ById("LoadingStep", 3);
+            Thread.Sleep(700);
             Shot("1b-loading");
 
             Step("The films side opens");

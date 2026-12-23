@@ -48,7 +48,7 @@
           <Border.RenderTransform><TranslateTransform x:Name="Sweep" /></Border.RenderTransform>
         </Border>
       </Border>
-      <TextBlock HorizontalAlignment="Center" Margin="0,18,0,0" FontSize="18" Foreground="{StaticResource PeachText}" Text="{Binding LoadingStep}"
+      <TextBlock HorizontalAlignment="Center" Margin="0,18,0,0" FontSize="18" Foreground="{StaticResource PeachText}" Text="{Binding LoadingStep}" AutomationProperties.AutomationId="LoadingStep"
                  AutomationProperties.LiveSetting="Polite" />
       <Button Style="{StaticResource Flat}" HorizontalAlignment="Center" Margin="0,26,0,0" Background="Transparent" Foreground="#C9A3B4" Content="Cancel" Click="OnCancel" />
     </StackPanel>
