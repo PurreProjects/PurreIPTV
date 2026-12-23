@@ -179,9 +179,9 @@ public partial class LiveView : UserControl
     private void OnMore(object sender, RoutedEventArgs e)
     {
         var menu = Menus.At(MoreButton, System.Windows.Controls.Primitives.PlacementMode.Top);
-        menu.Add("Small window on top", () => Window.IsMini = true);
-        menu.Add("Several channels at once", () => Model.Screen = Screen.Several);
-        menu.Add("Edit groups", () => Window.EditGroups("live:"));
+        menu.Add("Small window on top", () => Window.IsMini = true, icon: "\uE8A7");
+        menu.Add("Several channels at once", () => Model.Screen = Screen.Several, icon: "\uE80A");
+        menu.Add("Edit groups", () => Window.EditGroups("live:"), icon: "\uE8FD");
         menu.IsOpen = true;
     }
 
@@ -190,9 +190,9 @@ public partial class LiveView : UserControl
         e.Handled = true;
         if ((e.OriginalSource as FrameworkElement)?.DataContext is not ChannelGroup { IsAll: false, IsFavourites: false } group) return;
         var menu = Menus.At(Groups, System.Windows.Controls.Primitives.PlacementMode.MousePoint);
-        menu.Add("Move to the top", () => Model.MoveGroupFirst("live:" + group.Name));
-        menu.Add("Hide this group", () => Model.HideGroup("live:" + group.Name));
-        menu.Add("Edit groups", () => Window.EditGroups("live:"));
+        menu.Add("Move to the top", () => Model.MoveGroupFirst("live:" + group.Name), icon: "\uE74A");
+        menu.Add("Hide this group", () => Model.HideGroup("live:" + group.Name), icon: "\uED1A");
+        menu.Add("Edit groups", () => Window.EditGroups("live:"), icon: "\uE8FD");
         menu.IsOpen = true;
     }
 

@@ -2,6 +2,14 @@
              xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
              xmlns:c="clr-namespace:PurreIPTV.App.Controls" xmlns:s="clr-namespace:PurreIPTV.App.Services" xmlns:m="clr-namespace:PurreIPTV.App.ViewModels">
   <StackPanel Width="620" VerticalAlignment="Center" Margin="32">
+    <Border HorizontalAlignment="Left" Margin="0,0,0,26" CornerRadius="26" Background="#26FFFFFF" Padding="6,6,8,6"
+            Visibility="{Binding HasProfiles, Converter={x:Static s:VisibleWhen.Instance}}">
+      <StackPanel Orientation="Horizontal">
+        <c:CatFace Width="38" Height="38" Colour="{Binding Profile.Colour}" />
+        <TextBlock Margin="12,0,18,0" VerticalAlignment="Center" FontSize="17" FontWeight="SemiBold" Text="{Binding Profile.Name}" />
+        <Button Style="{StaticResource Flat}" Height="38" c:Ui.Corner="19" Padding="16,0" Background="#33FFFFFF" Content="Switch profile" Click="OnSwitch" />
+      </StackPanel>
+    </Border>
     <TextBlock Text="Add your playlist" FontSize="48" FontWeight="ExtraBold" />
     <TextBlock Margin="0,12,0,28" FontSize="18" LineHeight="27" Foreground="{StaticResource PeachText}" TextWrapping="Wrap"
                Text="Paste the M3U link from your provider, or open an M3U file. It is stored encrypted on this computer." />
