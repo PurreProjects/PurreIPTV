@@ -358,7 +358,7 @@ internal static class Program
             app.Kill();
             app.WaitForExit();
             app = Start(args[0], second);
-            Find("Who's watching?", 15);
+            Find("Manage profiles", 15);
             Thread.Sleep(800);
             Shot("19-who-is-watching");
             Click("Manage profiles");

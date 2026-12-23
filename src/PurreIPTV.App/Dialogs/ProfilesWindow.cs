@@ -54,9 +54,7 @@ public sealed class ProfilesWindow : Dialog
         manage.Margin = new Thickness(0, 46, 0, 0);
         manage.Padding = new Thickness(26, 0, 26, 0);
         manage.Height = 48;
-        manage.Background = Brushes.Transparent;
-        manage.BorderBrush = new SolidColorBrush(Color.FromArgb(0x55, 0xFF, 0xFF, 0xFF));
-        manage.BorderThickness = new Thickness(1.5);
+        manage.Background = new SolidColorBrush(Color.FromArgb(0x26, 0xFF, 0xFF, 0xFF));
 
         var page = new StackPanel { VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(40) };
         page.Children.Add(title);
