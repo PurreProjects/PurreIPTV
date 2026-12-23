@@ -357,18 +357,23 @@ internal static class Program
             Shot("18c-kids-setup");
             app.Kill();
             app.WaitForExit();
-            app = Start(args[0], data);
+            app = Start(args[0], second);
             Find("Who's watching?", 15);
             Thread.Sleep(800);
             Shot("19-who-is-watching");
             Click("Manage profiles");
             Thread.Sleep(600);
             Shot("19b-manage");
+            Click("Edit Kids");
+            Click(FindAnywhere("Delete profile", ControlType.Button));
+            Thread.Sleep(300);
+            Click(FindAnywhere("Delete profile", ControlType.Button));
+            Thread.Sleep(600);
+            Check(!Exists("Edit Kids"), "the profile is deleted");
             Click("Done");
-            Click(Windows().Select(w => w.FindFirst(TreeScope.Descendants, new AndCondition(new PropertyCondition(AutomationElement.NameProperty, "Kids"),
-                new PropertyCondition(AutomationElement.ControlTypeProperty, ControlType.Button)))).First(e => e is not null));
-            for (var i = 0; i < 50 && !Exists("Playlist link or file"); i++) { Thread.Sleep(300); app.Refresh(); if (app.MainWindowHandle != IntPtr.Zero) window = AutomationElement.FromHandle(app.MainWindowHandle); }
-            Check(Exists("Playlist link or file"), "the picked profile opens");
+            Click(Button("Runneradmin"));
+            for (var i = 0; i < 50 && !Exists("Films and series"); i++) { Thread.Sleep(300); app.Refresh(); if (app.MainWindowHandle != IntPtr.Zero) window = AutomationElement.FromHandle(app.MainWindowHandle); }
+            Check(Exists("Films and series"), "the picked profile opens with its playlist");
             app.Kill();
             app.WaitForExit();
 
@@ -419,6 +424,9 @@ internal static class Program
             if (app is { HasExited: false }) app.Kill();
         }
     }
+
+    private static AutomationElement Button(string name) => Windows().Select(w => w.FindFirst(TreeScope.Descendants, new AndCondition(
+        new PropertyCondition(AutomationElement.NameProperty, name), new PropertyCondition(AutomationElement.ControlTypeProperty, ControlType.Button)))).First(e => e is not null);
 
     /// <summary>Follows the app when it starts again by itself, as when switching profile.</summary>
     private static Process Attach(int before)
