@@ -1,0 +1,57 @@
+<UserControl x:Class="PurreIPTV.App.Views.LoadingView"
+             xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
+  <!-- The cat from the app icon. It twitches an ear now and then while the playlist is read. -->
+  <UserControl.Resources>
+    <Storyboard x:Key="Alive" RepeatBehavior="Forever">
+      <DoubleAnimationUsingKeyFrames Storyboard.TargetName="LeftEar" Storyboard.TargetProperty="Angle" Duration="0:0:3.4">
+        <LinearDoubleKeyFrame KeyTime="0:0:2.4" Value="0" /><EasingDoubleKeyFrame KeyTime="0:0:2.55" Value="-14" /><EasingDoubleKeyFrame KeyTime="0:0:2.75" Value="0" />
+      </DoubleAnimationUsingKeyFrames>
+      <DoubleAnimationUsingKeyFrames Storyboard.TargetName="RightEar" Storyboard.TargetProperty="Angle" Duration="0:0:3.4">
+        <LinearDoubleKeyFrame KeyTime="0:0:1.2" Value="0" /><EasingDoubleKeyFrame KeyTime="0:0:1.35" Value="14" /><EasingDoubleKeyFrame KeyTime="0:0:1.55" Value="0" />
+      </DoubleAnimationUsingKeyFrames>
+      <DoubleAnimation Storyboard.TargetName="Glow" Storyboard.TargetProperty="Opacity" From="1" To="0.5" Duration="0:0:1.7" AutoReverse="True" />
+      <DoubleAnimation Storyboard.TargetName="GlowSize" Storyboard.TargetProperty="ScaleX" From="1" To="1.15" Duration="0:0:1.7" AutoReverse="True" />
+      <DoubleAnimation Storyboard.TargetName="GlowSize" Storyboard.TargetProperty="ScaleY" From="1" To="1.15" Duration="0:0:1.7" AutoReverse="True" />
+      <DoubleAnimation Storyboard.TargetName="Sweep" Storyboard.TargetProperty="X" From="-130" To="360" Duration="0:0:1.8" AccelerationRatio="0.3" DecelerationRatio="0.3" />
+    </Storyboard>
+  </UserControl.Resources>
+  <Grid>
+    <Grid.Background>
+      <RadialGradientBrush Center="0.5,0.46" GradientOrigin="0.5,0.46" RadiusX="0.65" RadiusY="0.7">
+        <GradientStop Color="#4A1D3E" /><GradientStop Color="#2A1422" Offset="1" />
+      </RadialGradientBrush>
+    </Grid.Background>
+    <StackPanel VerticalAlignment="Center" HorizontalAlignment="Center" Margin="0,0,0,40">
+      <Grid Width="520" Height="300">
+        <Ellipse x:Name="Glow" Width="440" Height="440" Margin="0,-70" RenderTransformOrigin="0.5,0.5" IsHitTestVisible="False">
+          <Ellipse.RenderTransform><ScaleTransform x:Name="GlowSize" /></Ellipse.RenderTransform>
+          <Ellipse.Fill>
+            <RadialGradientBrush><GradientStop Color="#55FFAE7C" /><GradientStop Color="#00FFAE7C" Offset="1" /></RadialGradientBrush>
+          </Ellipse.Fill>
+        </Ellipse>
+        <Viewbox Width="210" Height="210">
+          <Canvas Width="104" Height="104">
+            <Canvas.RenderTransform><TranslateTransform X="-8" Y="-6" /></Canvas.RenderTransform>
+            <Path Data="M18,48 L22,12 L48,32 Z" Fill="{StaticResource Peach}"><Path.RenderTransform><RotateTransform x:Name="LeftEar" CenterX="30" CenterY="38" /></Path.RenderTransform></Path>
+            <Path Data="M102,48 L98,12 L72,32 Z" Fill="{StaticResource Peach}"><Path.RenderTransform><RotateTransform x:Name="RightEar" CenterX="90" CenterY="38" /></Path.RenderTransform></Path>
+            <Path Fill="{StaticResource Peach}"><Path.Data><EllipseGeometry Center="60,66" RadiusX="50" RadiusY="42" /></Path.Data></Path>
+            <Path Fill="#173F42"><Path.Data><RectangleGeometry Rect="24,42,72,50" RadiusX="20" RadiusY="20" /></Path.Data></Path>
+            <Path Data="M37,63 Q45,55 53,63 M67,63 Q75,55 83,63" Stroke="White" StrokeThickness="5" StrokeStartLineCap="Round" StrokeEndLineCap="Round" />
+            <Path Data="M54,74 H66 L60,81 Z" Fill="{StaticResource Peach}" />
+          </Canvas>
+        </Viewbox>
+      </Grid>
+      <TextBlock HorizontalAlignment="Center" FontSize="56" FontWeight="ExtraBold"><Run Text="Purre" /><Run Text="IPTV" Foreground="{StaticResource Peach}" /></TextBlock>
+      <Border Width="360" Height="6" Margin="0,40,0,0" CornerRadius="3" Background="#1FFFFFFF" ClipToBounds="True">
+        <Border.Clip><RectangleGeometry Rect="0,0,360,6" RadiusX="3" RadiusY="3" /></Border.Clip>
+        <Border Width="130" HorizontalAlignment="Left" CornerRadius="3" Background="{StaticResource Peach}">
+          <Border.RenderTransform><TranslateTransform x:Name="Sweep" /></Border.RenderTransform>
+        </Border>
+      </Border>
+      <TextBlock HorizontalAlignment="Center" Margin="0,18,0,0" FontSize="18" Foreground="{StaticResource PeachText}" Text="{Binding LoadingStep}" AutomationProperties.AutomationId="LoadingStep"
+                 AutomationProperties.LiveSetting="Polite" />
+      <Button Style="{StaticResource Flat}" HorizontalAlignment="Center" Margin="0,26,0,0" Background="Transparent" Foreground="#C9A3B4" Content="Cancel" Click="OnCancel" />
+    </StackPanel>
+    <TextBlock x:Name="Tip" VerticalAlignment="Bottom" HorizontalAlignment="Center" Margin="0,0,0,40" FontSize="15" Foreground="#B993A9" />
+  </Grid>
+</UserControl>

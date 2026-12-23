@@ -28,6 +28,11 @@ internal static class Program
             ((ValuePattern)Find("Playlist link or file").GetCurrentPattern(ValuePattern.Pattern)).SetValue(TestServer.Link);
             Click("Add playlist");
 
+            Step("The loading screen shows while the playlist is read");
+            ById("LoadingStep", 3);
+            Thread.Sleep(700);
+            Shot("1b-loading");
+
             Step("The films side opens");
             Find("Home", 20);
             Thread.Sleep(2500);
