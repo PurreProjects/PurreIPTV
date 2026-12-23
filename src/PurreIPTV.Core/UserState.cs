@@ -37,6 +37,17 @@ public sealed class UserState
     /// <summary>How many seconds before the end the credits of a season start.</summary>
     public Dictionary<string, double> Credits { get; set; } = [];
 
+    /// <summary>A copy with the settings only, for a new profile.</summary>
+    public UserState SettingsOnly() => new()
+    {
+        Volume = Volume,
+        Languages = [.. Languages],
+        SubtitleLanguage = SubtitleLanguage,
+        SoundLanguage = SoundLanguage,
+        PlayNextEpisode = PlayNextEpisode,
+        ProtectedFilmKey = ProtectedFilmKey,
+    };
+
     public static string SeasonKey(Episode episode) => $"{episode.SeriesId}|{episode.Season}";
 
     /// <summary>Remembers a position. Nearly finished counts as watched and is dropped.</summary>

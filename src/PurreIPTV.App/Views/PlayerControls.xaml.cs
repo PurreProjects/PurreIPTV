@@ -6,6 +6,7 @@ using System.Windows.Controls.Primitives;
 using System.Windows.Input;
 using System.Windows.Interop;
 using System.Windows.Threading;
+using PurreIPTV.App.Controls;
 using PurreIPTV.App.Services;
 using PurreIPTV.App.ViewModels;
 
@@ -213,14 +214,9 @@ public partial class PlayerControls : Window
         return menu;
     }
 
-    private static MenuItem Choice(string text, bool on, Action choose)
-    {
-        var item = new MenuItem { Header = text, IsChecked = on };
-        item.Click += (_, _) => choose();
-        return item;
-    }
+    private static MenuItem Choice(string text, bool on, Action choose) => Menus.Item(text, on, choose);
 
-    private static MenuItem Heading(string text) => new() { Header = text, IsEnabled = false };
+    private static MenuItem Heading(string text) => Menus.Heading(text);
 
     private void OnSpeed(object sender, RoutedEventArgs e)
     {
@@ -239,8 +235,11 @@ public partial class PlayerControls : Window
             menu.Items.Add(Choice(text, player.Picture == size, () => player.Picture = size));
         AddTiming("Subtitles", () => player.SubtitleDelay, v => player.SubtitleDelay = v, 0.5);
         AddTiming("Sound", () => player.AudioDelay, v => player.AudioDelay = v, 0.1);
-        menu.Items.Add(Heading("Help"));
-        menu.Items.Add(Choice("Stream info", facts.IsEnabled, ToggleInfo));
+        menu.Items.Add(new Separator());
+        var info = Choice("Stream info", facts.IsEnabled, ToggleInfo);
+        info.Icon = Menus.Symbol("\uE946");
+        info.InputGestureText = "I";
+        menu.Items.Add(info);
         menu.IsOpen = true;
 
         void AddTiming(string name, Func<double> get, Action<double> set, double step)
@@ -262,24 +261,21 @@ public partial class PlayerControls : Window
     private void OnTracks(object sender, RoutedEventArgs e)
     {
         var menu = Menu(Tracks);
-        Add("Audio", Model.Player.AudioTracks(), Model.Player.SetAudioTrack);
+        Add("Sound", Model.Player.AudioTracks(), Model.Player.SetAudioTrack);
         Add("Subtitles", Model.Player.Subtitles(), Model.Player.SetSubtitle);
+        menu.Items.Add(new Separator());
         menu.Items.Add(Choice("Open a subtitle file", false, () =>
         {
             var dialog = new Microsoft.Win32.OpenFileDialog { Title = "Open subtitles", Filter = "Subtitles|*.srt;*.ass;*.ssa;*.sub;*.vtt|All files|*.*" };
             if (dialog.ShowDialog() == true) Model.Player.AddSubtitleFile(dialog.FileName);
         }));
+        ((MenuItem)menu.Items[^1]).Icon = Menus.Symbol("\uE8E5");
         menu.IsOpen = true;
 
         void Add(string heading, IReadOnlyList<MediaTrack> tracks, Action<int> choose)
         {
-            menu.Items.Add(new MenuItem { Header = tracks.Count > 0 ? heading : $"{heading}: none", IsEnabled = false });
-            foreach (var track in tracks)
-            {
-                var item = new MenuItem { Header = new TextBlock { Text = track.Name }, IsChecked = track.IsActive };
-                item.Click += (_, _) => choose(track.Id);
-                menu.Items.Add(item);
-            }
+            menu.Items.Add(Heading(tracks.Count > 0 ? heading : $"{heading}: none"));
+            foreach (var track in tracks) menu.Items.Add(Choice(track.Name, track.IsActive, () => choose(track.Id)));
         }
     }
 

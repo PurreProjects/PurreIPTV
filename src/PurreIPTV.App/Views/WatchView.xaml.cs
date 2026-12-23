@@ -45,9 +45,9 @@ public partial class WatchView : UserControl
         {
             Model.Tab = shelf.Key.StartsWith("film:") ? WatchTab.Films : WatchTab.Series;
             Model.Only = shelf.Key;
-        });
-        menu.Add("Move to the top", () => main.MoveGroupFirst(shelf.Key));
-        menu.Add("Hide this group", () => main.HideGroup(shelf.Key));
+        }, icon: "\uE8A9");
+        menu.Add("Move to the top", () => main.MoveGroupFirst(shelf.Key), icon: "\uE74A");
+        menu.Add("Hide this group", () => main.HideGroup(shelf.Key), icon: "\uED1A");
         menu.IsOpen = true;
     }
 
@@ -63,6 +63,7 @@ public partial class WatchView : UserControl
         var menu = Menus.At((Button)sender);
         var (groups, genres) = Model.Choices();
         menu.Add("All groups", () => Model.Only = "", Model.Only.Length == 0);
+        menu.AddSeparator();
         if (genres.Count > 0) menu.AddHeading("Genres");
         foreach (var genre in genres) Add(genre);
         menu.AddHeading("Groups");

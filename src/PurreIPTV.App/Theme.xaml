@@ -223,37 +223,75 @@
     </Setter>
   </Style>
 
+  <!-- Menus: soft plum cards with a shadow, icons on the left and the tick on the right. -->
   <Style TargetType="ContextMenu">
     <Setter Property="Foreground" Value="White" />
+    <Setter Property="FontFamily" Value="{StaticResource AppFont}" />
+    <Setter Property="HasDropShadow" Value="False" />
+    <Setter Property="HorizontalOffset" Value="-12" />
     <Setter Property="Template">
       <Setter.Value>
         <ControlTemplate TargetType="ContextMenu">
-          <Border Background="#1F1A20" BorderBrush="#55FFFFFF" BorderThickness="1" Padding="4" MaxHeight="420">
-            <ScrollViewer VerticalScrollBarVisibility="Auto"><ItemsPresenter /></ScrollViewer>
-          </Border>
+          <Grid Margin="12,4,12,20">
+            <Border CornerRadius="16" Background="#3B1A33">
+              <Border.Effect><DropShadowEffect BlurRadius="30" ShadowDepth="8" Direction="270" Opacity="0.55" Color="Black" /></Border.Effect>
+            </Border>
+            <Border CornerRadius="16" Background="#3B1A33" BorderBrush="#26FFFFFF" BorderThickness="1" Padding="8" MaxHeight="480">
+              <ScrollViewer VerticalScrollBarVisibility="Auto" Focusable="False"><ItemsPresenter KeyboardNavigation.DirectionalNavigation="Cycle" /></ScrollViewer>
+            </Border>
+          </Grid>
         </ControlTemplate>
       </Setter.Value>
     </Setter>
   </Style>
   <Style TargetType="MenuItem">
-    <Setter Property="Foreground" Value="White" />
+    <Setter Property="Foreground" Value="#F4E6EE" />
     <Setter Property="FontFamily" Value="{StaticResource AppFont}" />
-    <Setter Property="FontSize" Value="15" />
+    <Setter Property="FontSize" Value="15.5" />
+    <Setter Property="FocusVisualStyle" Value="{x:Null}" />
     <Setter Property="Template">
       <Setter.Value>
         <ControlTemplate TargetType="MenuItem">
-          <Border x:Name="Body" Background="Transparent" Padding="10,0,22,0" MinHeight="40" MinWidth="180">
-            <StackPanel Orientation="Horizontal">
-              <TextBlock x:Name="Tick" Width="26" Text="&#xE73E;" FontFamily="{StaticResource Icons}" VerticalAlignment="Center" Visibility="Hidden" />
-              <ContentPresenter ContentSource="Header" VerticalAlignment="Center" />
-            </StackPanel>
+          <Border x:Name="Body" Background="Transparent" CornerRadius="10" Padding="14,0,12,0" MinHeight="46" MinWidth="236">
+            <Grid>
+              <Grid.ColumnDefinitions><ColumnDefinition Width="Auto" /><ColumnDefinition Width="*" /><ColumnDefinition Width="Auto" /><ColumnDefinition Width="Auto" /></Grid.ColumnDefinitions>
+              <ContentPresenter x:Name="IconPlace" ContentSource="Icon" Width="24" Margin="0,0,14,0" VerticalAlignment="Center" TextElement.Foreground="{StaticResource PeachText}" />
+              <ContentPresenter Grid.Column="1" ContentSource="Header" VerticalAlignment="Center" RecognizesAccessKey="False" />
+              <TextBlock Grid.Column="2" Margin="16,0,0,0" VerticalAlignment="Center" FontSize="13.5" FontWeight="Normal" Foreground="#A98299" Text="{TemplateBinding InputGestureText}" />
+              <TextBlock x:Name="Tick" Grid.Column="3" Width="18" Margin="14,0,0,0" VerticalAlignment="Center" FontFamily="{StaticResource Icons}" FontWeight="Normal"
+                         Foreground="{StaticResource Peach}" Text="&#xE73E;" Visibility="Hidden" />
+            </Grid>
           </Border>
           <ControlTemplate.Triggers>
-            <Trigger Property="IsHighlighted" Value="True"><Setter TargetName="Body" Property="Background" Value="#33FFFFFF" /></Trigger>
-            <Trigger Property="IsChecked" Value="True"><Setter TargetName="Tick" Property="Visibility" Value="Visible" /></Trigger>
-            <Trigger Property="IsEnabled" Value="False"><Setter TargetName="Body" Property="Opacity" Value="0.6" /></Trigger>
+            <Trigger Property="Icon" Value="{x:Null}"><Setter TargetName="IconPlace" Property="Visibility" Value="Collapsed" /></Trigger>
+            <Trigger Property="IsHighlighted" Value="True"><Setter TargetName="Body" Property="Background" Value="#17FFFFFF" /></Trigger>
+            <Trigger Property="IsChecked" Value="True">
+              <Setter TargetName="Tick" Property="Visibility" Value="Visible" />
+              <Setter Property="FontWeight" Value="SemiBold" />
+              <Setter Property="Foreground" Value="White" />
+            </Trigger>
+            <Trigger Property="IsEnabled" Value="False"><Setter TargetName="Body" Property="Opacity" Value="0.5" /></Trigger>
           </ControlTemplate.Triggers>
         </ControlTemplate>
+      </Setter.Value>
+    </Setter>
+  </Style>
+  <Style x:Key="MenuHeading" TargetType="MenuItem">
+    <Setter Property="Focusable" Value="False" />
+    <Setter Property="IsHitTestVisible" Value="False" />
+    <Setter Property="Template">
+      <Setter.Value>
+        <ControlTemplate TargetType="MenuItem">
+          <ContentPresenter Margin="14,12,14,6" ContentSource="Header" RecognizesAccessKey="False" TextElement.FontSize="12.5" TextElement.FontWeight="Bold"
+                            TextElement.Foreground="#A98299" TextElement.FontFamily="{StaticResource AppFont}" />
+        </ControlTemplate>
+      </Setter.Value>
+    </Setter>
+  </Style>
+  <Style x:Key="{x:Static MenuItem.SeparatorStyleKey}" TargetType="Separator">
+    <Setter Property="Template">
+      <Setter.Value>
+        <ControlTemplate TargetType="Separator"><Border Height="1" Margin="8,6" Background="#1AFFFFFF" /></ControlTemplate>
       </Setter.Value>
     </Setter>
   </Style>

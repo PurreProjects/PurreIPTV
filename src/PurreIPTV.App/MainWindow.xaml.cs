@@ -16,6 +16,7 @@ public partial class MainWindow : Window
 {
     private readonly MainModel model;
     private bool closing, fullScreen, mini, previewMuted;
+    private Core.Profile? switchTo;
     private Rect place;
     private WindowState before;
 
@@ -146,10 +147,12 @@ public partial class MainWindow : Window
     private void OnMenu(object sender, RoutedEventArgs e)
     {
         var menu = Menus.At(MenuButton);
-        menu.Add("Update playlist now", async () => { if (!model.IsBusy) await model.RefreshAsync(); });
-        menu.Add("Change playlist", () => { model.Player.Stop(); model.Screen = Screen.Setup; });
-        menu.Add("Edit groups", () => EditGroups(model.IsLive ? "live:" : model.Watch.IsSeries ? "series:" : "film:"));
-        menu.Add("Settings", () => new SettingsWindow(model) { Owner = this }.ShowDialog());
+        menu.HorizontalOffset = -200;
+        menu.Add("Update playlist now", async () => { if (!model.IsBusy) await model.RefreshAsync(); }, icon: "\uE72C");
+        menu.Add("Change playlist", () => { model.Player.Stop(); model.Screen = Screen.Setup; }, icon: "\uE8AB");
+        menu.Add("Edit groups", () => EditGroups(model.IsLive ? "live:" : model.Watch.IsSeries ? "series:" : "film:"), icon: "\uE8FD");
+        menu.AddSeparator();
+        menu.Add("Settings", () => new SettingsWindow(model) { Owner = this }.ShowDialog(), icon: "\uE713");
         menu.IsOpen = true;
     }
 
@@ -180,22 +183,23 @@ public partial class MainWindow : Window
 
     private void OnLanguages(object sender, RoutedEventArgs e)
     {
-        var menu = new ContextMenu { PlacementTarget = LanguageButton, Placement = PlacementMode.Bottom };
-        Add("All languages", null);
-        foreach (var (language, count) in model.LanguageCounts()) Add($"{(language.Length > 0 ? language : "Not marked")} ({count:N0})", language);
+        var menu = Menus.At(LanguageButton);
+        Add("All languages", null, "");
+        menu.AddSeparator();
+        foreach (var (language, count) in model.LanguageCounts()) Add(language.Length > 0 ? language : "Not marked", language, $"{count:N0}");
         Tick();
         menu.IsOpen = true;
 
-        void Add(string text, string? language)
+        void Add(string text, string? language, string count)
         {
             // The menu stays open, so you can pick several.
-            var item = new MenuItem { Header = text, Tag = language, StaysOpenOnClick = true };
-            item.Click += (_, _) => { model.ToggleLanguage(language); Tick(); };
-            menu.Items.Add(item);
+            var item = menu.Add(text, () => { model.ToggleLanguage(language); Tick(); }, detail: count);
+            item.Tag = language;
+            item.StaysOpenOnClick = true;
         }
         void Tick()
         {
-            foreach (MenuItem item in menu.Items)
+            foreach (var item in menu.Items.OfType<MenuItem>())
                 item.IsChecked = item.Tag is string language ? model.State.Languages.Contains(language) : model.State.Languages.Count == 0;
         }
     }
@@ -255,7 +259,60 @@ public partial class MainWindow : Window
         Hide();
         Several.Stop();
         await model.CloseAsync();
+        if (switchTo is { } profile) StartAgain(profile);
         Close();
+    }
+
+    // ---- profiles
+
+    private void OnProfile(object sender, RoutedEventArgs e)
+    {
+        var menu = Menus.At(ProfileButton);
+        menu.HorizontalOffset = -170;
+        menu.AddHeading("Profiles");
+        foreach (var profile in model.Profiles.All)
+        {
+            var item = menu.Add(profile.Name, () => SwitchTo(profile), profile.Id == model.Profile.Id);
+            item.Icon = new CatFace { Colour = profile.Colour, Width = 24, Height = 24 };
+        }
+        menu.AddSeparator();
+        menu.Add("Add profile", AddProfile, icon: "\uE710");
+        menu.Add("Manage profiles", ManageProfiles, icon: "\uE70F");
+        menu.IsOpen = true;
+    }
+
+    private void AddProfile()
+    {
+        var dialog = new ProfileDialog(model.Profiles, null, false) { Owner = this };
+        if (dialog.ShowDialog() != true) return;
+        model.Save();
+        var made = model.Profiles.Add(dialog.ProfileName, model.State);
+        SwitchTo(model.Profiles.Change(made.Id, made.Name, dialog.Colour));
+    }
+
+    public void ManageProfiles()
+    {
+        var picker = new ProfilesWindow(model.Profiles, model.Profile) { Owner = this };
+        picker.ShowDialog();
+        model.ProfilesChanged();
+        if (picker.Chosen is { } chosen) SwitchTo(chosen);
+    }
+
+    /// <summary>Each profile is opened by a fresh start of the app, so nothing of the one before is left behind.</summary>
+    private void SwitchTo(Core.Profile profile)
+    {
+        if (profile.Id == model.Profile.Id) return;
+        model.Profiles.Remember(profile);
+        switchTo = profile;
+        Close();
+    }
+
+    private void StartAgain(Core.Profile profile)
+    {
+        var start = new System.Diagnostics.ProcessStartInfo(Environment.ProcessPath!) { ArgumentList = { "--profile", profile.Id } };
+        if (WindowState == WindowState.Maximized && !fullScreen) start.ArgumentList.Add("--maximized");
+        try { System.Diagnostics.Process.Start(start); }
+        catch (Win32Exception) { /* It opens in that profile next time anyway. */ }
     }
 
     /// <summary>Colours the Windows title bar to match. Windows 10 ignores this and keeps its own colour.</summary>
