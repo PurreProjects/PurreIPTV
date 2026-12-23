@@ -54,7 +54,13 @@ internal sealed class TestServer : IDisposable
                 else { response.StatusCode = 404; response.Close(); }
                 return;
             }
-            if (path == "/get.php") { Interlocked.Increment(ref Downloads); Send(response, Encoding.UTF8.GetBytes(Playlist())); return; }
+            if (path == "/get.php")
+            {
+                // Slow the first time, so the loading screen can be seen.
+                if (Interlocked.Increment(ref Downloads) == 1) Thread.Sleep(3000);
+                Send(response, Encoding.UTF8.GetBytes(Playlist()));
+                return;
+            }
             if (path == "/xmltv.php" && isPanel) { Send(response, Encoding.UTF8.GetBytes(GuideXml())); return; }
             if (path == "/latest" && UpdateZip is not null)
             {

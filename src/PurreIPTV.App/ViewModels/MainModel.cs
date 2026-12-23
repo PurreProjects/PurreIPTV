@@ -33,7 +33,7 @@ public sealed class MainModel : Observable
             PooledConnectionLifetime = TimeSpan.FromMinutes(5),
         })
         { Timeout = TimeSpan.FromMinutes(3) };
-        http.DefaultRequestHeaders.UserAgent.ParseAdd("PurreIPTV/0.6");
+        http.DefaultRequestHeaders.UserAgent.ParseAdd("PurreIPTV/0.7");
         loader = new PlaylistLoader(http);
         store = new UserStateStore(Path.Combine(folder, "state.json"));
         State = store.Load();
@@ -73,7 +73,7 @@ public sealed class MainModel : Observable
             if (value == Screen.Live) Player.IsMuted = true;
             if (value == Screen.Several) Player.Stop();
             if (value == Screen.Player) Player.IsMuted = filmMuted;
-            Raise(nameof(IsSetup), nameof(IsOpening), nameof(IsWatch), nameof(IsLive), nameof(IsPlayer), nameof(IsSeveral), nameof(ShowHeader));
+            Raise(nameof(IsSetup), nameof(IsOpening), nameof(IsWatch), nameof(IsLive), nameof(IsPlayer), nameof(IsSeveral), nameof(ShowHeader), nameof(ShowLoading));
         }
     }
 
@@ -91,7 +91,19 @@ public sealed class MainModel : Observable
     /// <summary>The link or file in the text box of the setup screen.</summary>
     public string Source { get => source; set => Set(ref source, value); }
     public string SetupError { get => setupError; private set => Set(ref setupError, value); }
-    public bool IsBusy { get => busy; private set => Set(ref busy, value); }
+    public bool IsBusy { get => busy; private set { Set(ref busy, value); Raise(nameof(ShowLoading)); } }
+
+    /// <summary>The loading screen, while there is nothing else to show.</summary>
+    public bool ShowLoading => IsOpening || IsSetup && IsBusy;
+
+    private string loadingStep = "Opening your playlist";
+    public string LoadingStep { get => loadingStep; private set => Set(ref loadingStep, value); }
+
+    public void CancelLoading()
+    {
+        loading?.Cancel();
+        if (Screen == Screen.Opening) Screen = Screen.Setup;
+    }
     /// <summary>A short message above the library, for example when an update failed.</summary>
     public string Notice { get => notice; set => Set(ref notice, value); }
 
@@ -319,10 +331,12 @@ public sealed class MainModel : Observable
     {
         loading?.Cancel();
         var mine = loading = new CancellationTokenSource();
+        LoadingStep = "Opening your playlist";
         IsBusy = true;
         try
         {
             var content = await loader.FetchAsync(from, mine.Token);
+            LoadingStep = "Reading films, series and channels";
             var library = await Task.Run(() => PlaylistLoader.Read(content, from, mine.Token), mine.Token);
             await Task.Run(() =>
             {
