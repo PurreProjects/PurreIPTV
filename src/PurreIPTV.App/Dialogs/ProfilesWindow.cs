@@ -71,6 +71,7 @@ public sealed class ProfilesWindow : Dialog
         title.Text = editing ? "Manage profiles" : "Who's watching?";
         about.Text = editing ? "Choose a profile to change its name or colour." : "Each profile has its own playlist, list and history.";
         ((TextBlock)manage.Content).Text = editing ? "Done" : "Manage profiles";
+        System.Windows.Automation.AutomationProperties.SetName(manage, editing ? "Done" : "Manage profiles");
         tiles.Children.Clear();
         foreach (var profile in profiles.All) tiles.Children.Add(Tile(profile));
         tiles.Children.Add(AddTile());
