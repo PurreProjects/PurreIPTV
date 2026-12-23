@@ -63,8 +63,7 @@
       <Button Style="{StaticResource Sound}" Width="36" Height="36" c:Ui.Corner="18" FontSize="14" Background="#33FFFFFF" Margin="8,0" Click="OnMiniMute" />
       <Button Style="{StaticResource Flat}" Height="36" FontSize="14" Padding="14,0" Background="#33FFFFFF" Content="Back to the app" Click="OnMiniBack" />
     </StackPanel>
-    <TextBlock Grid.Row="2" HorizontalAlignment="Center" VerticalAlignment="Center" FontSize="22" FontWeight="SemiBold" Text="Opening your playlist"
-               Visibility="{Binding IsOpening, Converter={x:Static s:VisibleWhen.Instance}}" />
     <v:SetupView Grid.Row="2" Visibility="{Binding IsSetup, Converter={x:Static s:VisibleWhen.Instance}}" />
+    <v:LoadingView Grid.Row="2" Visibility="{Binding ShowLoading, Converter={x:Static s:VisibleWhen.Instance}}" />
   </Grid>
 </Window>
