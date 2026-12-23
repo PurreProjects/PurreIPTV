@@ -191,7 +191,7 @@ public sealed class ProfilesWindow : Dialog
         var dialog = new ProfileDialog(profiles, null, false) { Owner = this };
         if (dialog.ShowDialog() != true) return;
         var from = current ?? profiles.Last;
-        var settings = from is null ? null : new UserStateStore(Path.Combine(profiles.FolderOf(from), "state.json")).Load();
+        var settings = from is null ? null : new UserStateStore(System.IO.Path.Combine(profiles.FolderOf(from), "state.json")).Load();
         var made = profiles.Add(dialog.ProfileName, settings);
         made = profiles.Change(made.Id, made.Name, dialog.Colour);
         // A new profile is for using straight away.
