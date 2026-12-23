@@ -30,6 +30,12 @@
         <RadioButton x:Name="ListTab" Style="{StaticResource Tab}" GroupName="LiveTab" Content="Channels" IsChecked="True" Click="OnLiveTab" />
         <RadioButton x:Name="GuideTab" Style="{StaticResource Tab}" GroupName="LiveTab" Content="Guide" Click="OnLiveTab" />
       </StackPanel>
+      <Button x:Name="ProfileButton" DockPanel.Dock="Right" Style="{StaticResource Bare}" Width="46" Height="46" Margin="14,0,0,0" Click="OnProfile"
+              AutomationProperties.AutomationId="ProfileButton" AutomationProperties.Name="Profiles" ToolTip="{Binding Profile.Name}">
+        <Border x:Name="ProfileRing" CornerRadius="23" BorderThickness="2" BorderBrush="Transparent" Background="#26FFFFFF" Padding="5">
+          <c:CatFace Colour="{Binding Profile.Colour}" />
+        </Border>
+      </Button>
       <Button x:Name="MenuButton" DockPanel.Dock="Right" Style="{StaticResource Round}" Content="&#xE712;" Margin="12,0,0,0" Background="#33FFFFFF"
               AutomationProperties.Name="Main menu" ToolTip="Playlist and settings" Click="OnMenu" />
       <Button x:Name="LanguageButton" DockPanel.Dock="Right" Style="{StaticResource Flat}" Height="44" c:Ui.Corner="22" Margin="12,0,0,0" Background="#33FFFFFF"

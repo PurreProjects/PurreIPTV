@@ -166,7 +166,7 @@ internal static class Program
             Click("Languages");
             Thread.Sleep(700);
             Shot("9b-languages");
-            Click(FindInMenu("German (2)"));
+            Click(FindInMenu("German"));
             Find("DE | TV");
             Keys("{ESC}");
             Thread.Sleep(500);
@@ -321,6 +321,12 @@ internal static class Program
             WaitForVideo();
 
             Step("Groups and settings");
+            Click("Main menu");
+            FindInMenu("Settings");
+            Thread.Sleep(500);
+            Shot("15a-menu");
+            Keys("{ESC}");
+            Thread.Sleep(300);
             Choose("Main menu", "Edit groups");
             var save = FindAnywhere("Save groups", ControlType.Button);
             ShotScreen("15-groups");
@@ -331,6 +337,38 @@ internal static class Program
             ShotScreen("16-settings");
             Keys("{ESC}");
             Thread.Sleep(500);
+
+            Step("A new profile opens with no playlist, and the app then asks who's watching");
+            Click(ById("ProfileButton"));
+            FindInMenu("Add profile");
+            Thread.Sleep(500);
+            Shot("18-profile-menu");
+            Click(FindInMenu("Add profile"));
+            ((ValuePattern)FindAnywhere("Profile name", ControlType.Edit).GetCurrentPattern(ValuePattern.Pattern)).SetValue("Kids");
+            Click(FindAnywhere("Pink", ControlType.Button));
+            Thread.Sleep(400);
+            ShotScreen("18b-new-profile");
+            Click(FindAnywhere("Create profile", ControlType.Button));
+            Check(app.WaitForExit(30000), "the app closes to open the new profile");
+            app = Attach(app.Id);
+            Find("Playlist link or file", 20);
+            Check(Exists("Kids"), "the new profile is named on the setup page");
+            Thread.Sleep(800);
+            Shot("18c-kids-setup");
+            app.Kill();
+            app.WaitForExit();
+            app = Start(args[0], data);
+            Find("Who's watching?", 15);
+            Thread.Sleep(800);
+            Shot("19-who-is-watching");
+            Click("Manage profiles");
+            Thread.Sleep(600);
+            Shot("19b-manage");
+            Click("Done");
+            Click(Windows().Select(w => w.FindFirst(TreeScope.Descendants, new AndCondition(new PropertyCondition(AutomationElement.NameProperty, "Kids"),
+                new PropertyCondition(AutomationElement.ControlTypeProperty, ControlType.Button)))).First(e => e is not null));
+            for (var i = 0; i < 50 && !Exists("Playlist link or file"); i++) { Thread.Sleep(300); app.Refresh(); if (app.MainWindowHandle != IntPtr.Zero) window = AutomationElement.FromHandle(app.MainWindowHandle); }
+            Check(Exists("Playlist link or file"), "the picked profile opens");
             app.Kill();
             app.WaitForExit();
 
@@ -380,6 +418,22 @@ internal static class Program
         {
             if (app is { HasExited: false }) app.Kill();
         }
+    }
+
+    /// <summary>Follows the app when it starts again by itself, as when switching profile.</summary>
+    private static Process Attach(int before)
+    {
+        for (var i = 0; i < 150; i++, Thread.Sleep(200))
+            foreach (var found in Process.GetProcessesByName("PurreIPTV"))
+            {
+                if (found.Id == before) continue;
+                found.Refresh();
+                if (found.MainWindowHandle == IntPtr.Zero) continue;
+                window = AutomationElement.FromHandle(found.MainWindowHandle);
+                Thread.Sleep(1500);
+                return found;
+            }
+        throw new Exception("The app didn't start again.");
     }
 
     private static Process Start(string program, string data)

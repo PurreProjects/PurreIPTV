@@ -24,32 +24,46 @@ public sealed class MainModel : Observable
     private bool isGuideLoading;
     private Update? update;
 
-    public MainModel(string folder)
+    /// <param name="folder">The profile's own folder.</param>
+    /// <param name="shared">Where the pictures and updates go, for every profile.</param>
+    public MainModel(string folder, string shared, Profiles profiles, Profile profile)
     {
         this.folder = folder;
+        Profiles = profiles;
+        Profile = profile;
         http = new HttpClient(new SocketsHttpHandler
         {
             AutomaticDecompression = DecompressionMethods.All,
             PooledConnectionLifetime = TimeSpan.FromMinutes(5),
         })
         { Timeout = TimeSpan.FromMinutes(3) };
-        http.DefaultRequestHeaders.UserAgent.ParseAdd("PurreIPTV/0.7");
+        http.DefaultRequestHeaders.UserAgent.ParseAdd("PurreIPTV/0.8");
         loader = new PlaylistLoader(http);
         store = new UserStateStore(Path.Combine(folder, "state.json"));
         State = store.Load();
 
         RemoteImage.Http = http;
-        RemoteImage.Folder = Path.Combine(folder, "images");
+        RemoteImage.Folder = Path.Combine(shared, "images");
         _ = Task.Run(RemoteImage.TrimDisk);
 
         Player = new Player { Volume = State.Volume };
         Watch = new WatchModel(this);
         Live = new LiveModel(this);
-        Updater = new Updater(http, folder);
+        Updater = new Updater(http, shared);
         ApplySettings();
     }
 
     public UserState State { get; }
+    public Profiles Profiles { get; }
+    public Profile Profile { get; private set; }
+    public bool HasProfiles => Profiles.All.Count > 1;
+
+    /// <summary>After profiles were added, renamed or deleted.</summary>
+    public void ProfilesChanged()
+    {
+        Profile = Profiles.Find(Profile.Id) ?? Profile;
+        Raise(nameof(Profile), nameof(HasProfiles));
+    }
     public Updater Updater { get; }
     public Guide Guide { get; private set; } = Guide.Empty;
     public Player Player { get; }

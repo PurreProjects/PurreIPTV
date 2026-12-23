@@ -36,6 +36,8 @@ public partial class SetupView : UserControl
         OnAdd(sender, e);
     }
 
+    private void OnSwitch(object sender, RoutedEventArgs e) => ((MainWindow)Window.GetWindow(this)).ManageProfiles();
+
     private void OnCancel(object sender, RoutedEventArgs e) =>
         Model.Screen = Model.Library.Films.Count + Model.Library.Series.Count > 0 ? Screen.Watch : Screen.Live;
 }
